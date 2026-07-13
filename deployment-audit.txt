@@ -1,0 +1,932 @@
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\index.js
+============================================================
+
+
+export { default as controller } from "./controllers/deployments.controller.js";
+export { default as service } from "./services/deployments.service.js";
+export { default as repository } from "./repositories/deployments.repository.js";
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\constants\deployments.constants.js
+============================================================
+
+
+// deployments.constants.js
+
+export default {};
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js
+============================================================
+
+
+import deploymentService from "../services/deployments.service.js";
+import { successResponse } from "../../../utils/response.js";
+
+class DeploymentController {
+  /**
+   * POST /deployments
+   */
+  async create(req, res, next) {
+    try {
+      const deployment = await deploymentService.create(
+        req.body,
+        req.user
+      );
+
+      return successResponse(
+        res,
+        deployment,
+        "Deployment created successfully.",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /deployments
+   */
+  async getAll(req, res, next) {
+    try {
+      const deployments =
+        await deploymentService.getAll(req.query);
+
+      return successResponse(
+        res,
+        deployments,
+        "Deployments fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /deployments/:id
+   */
+  async getById(req, res, next) {
+    try {
+      const deployment =
+        await deploymentService.getById(
+          req.params.id
+        );
+
+      return successResponse(
+        res,
+        deployment,
+        "Deployment fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /deployments/project/:projectId
+   */
+  async getByProject(req, res, next) {
+    try {
+      const deployments =
+        await deploymentService.getByProject(
+          req.params.projectId
+        );
+
+      return successResponse(
+        res,
+        deployments,
+        "Project deployments fetched."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /deployments/server/:serverId
+   */
+  async getByServer(req, res, next) {
+    try {
+      const deployments =
+        await deploymentService.getByServer(
+          req.params.serverId
+        );
+
+      return successResponse(
+        res,
+        deployments,
+        "Server deployments fetched."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * PATCH /deployments/:id/status
+   */
+  async updateStatus(req, res, next) {
+    try {
+      const deployment =
+        await deploymentService.updateStatus(
+          req.params.id,
+          req.body.status
+        );
+
+      return successResponse(
+        res,
+        deployment,
+        "Deployment status updated."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * DELETE /deployments/:id
+   */
+  async delete(req, res, next) {
+    try {
+      await deploymentService.delete(
+        req.params.id
+      );
+
+      return successResponse(
+        res,
+        null,
+        "Deployment deleted."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new DeploymentController();
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\engine\deployment.engine.js
+============================================================
+
+
+import sshPool from "../../../integrations/ssh/ssh.pool.js";
+import deploymentLogService from "../services/deployment-log.service.js";
+class DeploymentEngine {
+async execute(project, server, deployment) {
+    const ssh = await sshPool.get(server);
+
+    const commands = [
+        `cd ${project.deploymentPath}`,
+
+        project.repository
+            ? `git pull origin ${project.branch}`
+            : "",
+
+        project.installCommand,
+
+        project.buildCommand,
+
+        project.deploymentType === "pm2"
+            ? `pm2 restart ${project.pm2Name} || pm2 start ${project.startCommand} --name ${project.pm2Name}`
+            : "",
+    ].filter(Boolean);
+
+    const results = [];
+
+    await deploymentLogService.info(
+        deployment._id,
+        project._id,
+        server._id,
+        "Deployment started."
+    );
+
+    try {
+
+        for (const command of commands) {
+
+            const result =
+                await ssh.exec(command);
+
+            await deploymentLogService.command(
+                deployment._id,
+                project._id,
+                server._id,
+                command,
+                result
+            );
+
+            results.push({
+                command,
+                ...result,
+            });
+
+            if (result.code !== 0) {
+
+                await deploymentLogService.error(
+                    deployment._id,
+                    project._id,
+                    server._id,
+                    `Command failed: ${command}`
+                );
+
+                throw new Error(
+                    `Command failed: ${command}`
+                );
+            }
+
+        }
+
+        await deploymentLogService.success(
+            deployment._id,
+            project._id,
+            server._id,
+            "Deployment completed successfully."
+        );
+
+        return results;
+
+    } catch (error) {
+
+        await deploymentLogService.error(
+            deployment._id,
+            project._id,
+            server._id,
+            error.message
+        );
+
+        throw error;
+    }
+}
+}
+
+export default new DeploymentEngine();
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\events\deployments.events.js
+============================================================
+
+
+// deployments.events.js
+
+export default {};
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\helpers\deployments.helpers.js
+============================================================
+
+
+// deployments.helpers.js
+
+export default {};
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\queue\deployment.queue.js
+============================================================
+
+
+class DeploymentQueue {
+  constructor() {
+    this.queue = [];
+    this.runningProjects = new Set();
+  }
+
+  add(job) {
+    this.queue.push(job);
+    this.process();
+  }
+
+  async process() {
+    if (this.queue.length === 0) {
+      return;
+    }
+
+    const index = this.queue.findIndex(
+      (job) =>
+        !this.runningProjects.has(
+          job.projectId.toString()
+        )
+    );
+
+    if (index === -1) {
+      return;
+    }
+
+    const job = this.queue.splice(index, 1)[0];
+
+    this.runningProjects.add(
+      job.projectId.toString()
+    );
+
+    try {
+      await job.handler();
+    } finally {
+      this.runningProjects.delete(
+        job.projectId.toString()
+      );
+
+      setImmediate(() => this.process());
+    }
+  }
+
+  getStats() {
+    return {
+      queued: this.queue.length,
+      runningProjects: [
+        ...this.runningProjects,
+      ],
+    };
+  }
+}
+
+export default new DeploymentQueue();
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\queue\deployment.worker.js
+============================================================
+
+
+import deploymentEngine from "../engine/deployment.engine.js";
+import deploymentRepository from "../repositories/deployments.repository.js";
+
+class DeploymentWorker {
+  async execute(
+    project,
+    server,
+    deployment
+  ) {
+    try {
+      await deploymentRepository.update(
+        deployment._id,
+        {
+          status: "running",
+          startedAt: new Date(),
+        }
+      );
+
+      await deploymentEngine.execute(
+        project,
+        server,
+        deployment
+      );
+
+      await deploymentRepository.update(
+        deployment._id,
+        {
+          status: "success",
+          finishedAt: new Date(),
+        }
+      );
+    } catch (error) {
+      await deploymentRepository.update(
+        deployment._id,
+        {
+          status: "failed",
+          errorMessage: error.message,
+          finishedAt: new Date(),
+        }
+      );
+    }
+  }
+}
+
+export default new DeploymentWorker();
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\repositories\deployments.repository.js
+============================================================
+
+
+import Deployment from "../../../models/Deployment.js";
+
+class DeploymentRepository {
+  /**
+   * Create Deployment
+   */
+  async create(data) {
+    return Deployment.create(data);
+  }
+
+  /**
+   * Find By ID
+   */
+  async findById(id) {
+    return Deployment.findOne({
+      _id: id,
+      isDeleted: false,
+    })
+      .populate("project")
+      .populate("server")
+      .populate("triggeredBy");
+  }
+
+  /**
+   * Get All Deployments
+   */
+  async findAll(filter = {}) {
+    return Deployment.find({
+      isDeleted: false,
+      ...filter,
+    })
+      .populate("project")
+      .populate("server")
+      .populate("triggeredBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+  /**
+   * Get By Project
+   */
+  async findByProject(projectId) {
+    return Deployment.find({
+      project: projectId,
+      isDeleted: false,
+    }).sort({
+      createdAt: -1,
+    });
+  }
+
+  /**
+   * Get By Server
+   */
+  async findByServer(serverId) {
+    return Deployment.find({
+      server: serverId,
+      isDeleted: false,
+    }).sort({
+      createdAt: -1,
+    });
+  }
+
+  /**
+   * Latest Deployment
+   */
+  async findLatest(projectId) {
+    return Deployment.findOne({
+      project: projectId,
+      isDeleted: false,
+    }).sort({
+      deploymentNumber: -1,
+    });
+  }
+
+  /**
+   * Update
+   */
+  async update(id, data) {
+    return Deployment.findByIdAndUpdate(
+      id,
+      data,
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+  }
+
+  /**
+   * Update Status
+   */
+  async updateStatus(id, status) {
+    return Deployment.findByIdAndUpdate(
+      id,
+      {
+        status,
+      },
+      {
+        new: true,
+      }
+    );
+  }
+
+  /**
+   * Soft Delete
+   */
+  async softDelete(id) {
+    return Deployment.findByIdAndUpdate(
+      id,
+      {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+      {
+        new: true,
+      }
+    );
+  }
+
+  /**
+   * Count
+   */
+  async count(filter = {}) {
+    return Deployment.countDocuments({
+      isDeleted: false,
+      ...filter,
+    });
+  }
+
+  /**
+   * Exists
+   */
+  async exists(id) {
+    return Deployment.exists({
+      _id: id,
+      isDeleted: false,
+    });
+  }
+}
+
+export default new DeploymentRepository();
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\routes\deployments.routes.js
+============================================================
+
+
+import { Router } from "express";
+
+import deploymentController from "../controllers/deployments.controller.js";
+import auth from "../../../middleware/auth.js";
+
+const router = Router();
+
+router.post(
+  "/",
+  auth,
+  deploymentController.create
+);
+
+router.get(
+  "/",
+  auth,
+  deploymentController.getAll
+);
+
+router.get(
+  "/:id",
+  auth,
+  deploymentController.getById
+);
+
+router.get(
+  "/project/:projectId",
+  auth,
+  deploymentController.getByProject
+);
+
+router.get(
+  "/server/:serverId",
+  auth,
+  deploymentController.getByServer
+);
+
+router.patch(
+  "/:id/status",
+  auth,
+  deploymentController.updateStatus
+);
+
+router.delete(
+  "/:id",
+  auth,
+  deploymentController.delete
+);
+
+export default router;
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\services\deployment-log.service.js
+============================================================
+
+
+import DeploymentLog from "../../../models/DeploymentLog.js";
+
+class DeploymentLogService {
+  async info(deployment, project, server, message) {
+    return DeploymentLog.create({
+      deployment,
+      project,
+      server,
+      level: "info",
+      message,
+    });
+  }
+
+  async success(deployment, project, server, message) {
+    return DeploymentLog.create({
+      deployment,
+      project,
+      server,
+      level: "success",
+      message,
+    });
+  }
+
+  async warning(deployment, project, server, message) {
+    return DeploymentLog.create({
+      deployment,
+      project,
+      server,
+      level: "warning",
+      message,
+    });
+  }
+
+  async error(deployment, project, server, message) {
+    return DeploymentLog.create({
+      deployment,
+      project,
+      server,
+      level: "error",
+      message,
+    });
+  }
+
+  async command(
+    deployment,
+    project,
+    server,
+    command,
+    result
+  ) {
+    return DeploymentLog.create({
+      deployment,
+      project,
+      server,
+      command,
+
+      stdout: result.stdout,
+
+      stderr: result.stderr,
+
+      exitCode: result.code,
+
+      level:
+        result.code === 0
+          ? "success"
+          : "error",
+
+      message:
+        result.code === 0
+          ? "Command executed successfully."
+          : "Command execution failed.",
+    });
+  }
+}
+
+export default new DeploymentLogService();
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\services\deployments.service.js
+============================================================
+
+
+import deploymentRepository from "../repositories/deployments.repository.js";
+import projectRepository from "../../projects/repositories/project.repository.js";
+import serverRepository from "../../servers/repositories/server.repository.js";
+import deploymentEngine from "../engine/deployment.engine.js";
+import AppError from "../../../utils/AppError.js";
+import { nextSequence } from "../../../utils/sequence.js";
+import deploymentQueue from "../queue/deployment.queue.js";
+import deploymentWorker from "../queue/deployment.worker.js";
+
+class DeploymentService {
+  /**
+   * Create Deployment
+   */
+/**
+ * Create Deployment
+ */
+async create(data, currentUser) {
+  const project = await projectRepository.findById(
+    data.project
+  );
+
+  if (!project) {
+    throw new AppError("Project not found.", 404);
+  }
+
+  const server = await serverRepository.findById(
+    data.server
+  );
+
+  if (!server) {
+    throw new AppError("Server not found.", 404);
+  }
+
+  const deploymentNumber =
+    await nextSequence("deployment");
+
+  const deployment =
+    await deploymentRepository.create({
+      ...data,
+      deploymentNumber,
+      triggeredBy: currentUser._id,
+      status: "queued",
+    });
+await backupsService.create(
+    {
+        project: project._id,
+
+        type: "project",
+
+        method: "before-deployment",
+
+        filename: `pre-deploy-${Date.now()}.tar.gz`,
+
+        path: "/var/backups",
+    },
+    currentUser
+);
+  deploymentQueue.add({
+    projectId: project._id,
+
+    handler: () =>
+      deploymentWorker.execute(
+        project,
+        server,
+        deployment
+      ),
+  });
+
+  return {
+    ...deployment.toObject(),
+    status: "queued",
+  };
+}
+  /**
+   * Get All Deployments
+   */
+  async getAll(filter = {}) {
+    return deploymentRepository.findAll(filter);
+  }
+
+  /**
+   * Get Deployment
+   */
+  async getById(id) {
+    const deployment =
+      await deploymentRepository.findById(id);
+
+    if (!deployment) {
+      throw new AppError(
+        "Deployment not found.",
+        404
+      );
+    }
+
+    return deployment;
+  }
+
+  /**
+   * Get Project Deployments
+   */
+  async getByProject(projectId) {
+    return deploymentRepository.findByProject(
+      projectId
+    );
+  }
+
+  /**
+   * Get Server Deployments
+   */
+  async getByServer(serverId) {
+    return deploymentRepository.findByServer(
+      serverId
+    );
+  }
+
+  /**
+   * Update Deployment Status
+   */
+  async updateStatus(id, status) {
+    return deploymentRepository.updateStatus(
+      id,
+      status
+    );
+  }
+
+  /**
+   * Delete Deployment
+   */
+  async delete(id) {
+    return deploymentRepository.softDelete(id);
+  }
+}
+
+export default new DeploymentService();
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\sockets\deployments.socket.js
+============================================================
+
+
+// deployments.socket.js
+
+export default {};
+
+
+============================================================
+FILE: H:\forgepanel\backend\modules\deployments\validators\deployments.validator.js
+============================================================
+
+
+import Joi from "joi";
+
+export const createDeploymentSchema = Joi.object({
+  project: Joi.string()
+    .hex()
+    .length(24)
+    .required(),
+
+  server: Joi.string()
+    .hex()
+    .length(24)
+    .required(),
+
+  trigger: Joi.string()
+    .valid(
+      "manual",
+      "auto",
+      "webhook",
+      "scheduler"
+    )
+    .default("manual"),
+
+  source: Joi.string()
+    .valid(
+      "manual",
+      "github",
+      "gitlab",
+      "bitbucket",
+      "webhook",
+      "api"
+    )
+    .default("manual"),
+
+  repository: Joi.string()
+    .allow("")
+    .uri(),
+
+  branch: Joi.string()
+    .default("main"),
+
+  commitHash: Joi.string()
+    .allow(""),
+
+  commitMessage: Joi.string()
+    .allow(""),
+
+  commitAuthor: Joi.string()
+    .allow(""),
+
+  installCommand: Joi.string()
+    .allow(""),
+
+  buildCommand: Joi.string()
+    .allow(""),
+
+  startCommand: Joi.string()
+    .allow(""),
+
+  deploymentMethod: Joi.string()
+    .valid(
+      "pm2",
+      "docker",
+      "docker-compose",
+      "systemd"
+    )
+    .default("pm2"),
+});
+
+export const updateDeploymentSchema =
+  createDeploymentSchema.fork(
+    ["project", "server"],
+    (schema) => schema.optional()
+  );
+
+export const rollbackDeploymentSchema =
+  Joi.object({
+    deploymentId: Joi.string()
+      .hex()
+      .length(24)
+      .required(),
+  });

@@ -15,16 +15,40 @@ const environmentSchema = new mongoose.Schema(
       trim: true,
     },
 
-    value: {
-      type: String,
-      required: true,
-    },
+   value: {
+    type: String,
+    required: true,
+    select: false,
+},
 
-    encrypted: {
-      type: Boolean,
-      default: false,
-    },
-
+  isEncrypted: {
+    type: Boolean,
+    default: true,
+},
+description: {
+    type: String,
+    default: "",
+},
+isSecret: {
+    type: Boolean,
+    default: true,
+},
+createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+},
+updatedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+},
+deploymentRequired: {
+    type: Boolean,
+    default: true,
+},
+isDeleted: {
+    type: Boolean,
+    default: false,
+},
     category: {
       type: String,
       default: "general",

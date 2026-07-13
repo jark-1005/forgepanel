@@ -1,0 +1,17 @@
+export const PROJECT_RUNTIME_LOG_CONFIG = Object.freeze({
+  DEFAULT_TYPE: "all",
+
+  DEFAULT_LIMIT: 100,
+
+  MIN_LIMIT: 1,
+
+  MAX_LIMIT: 500,
+
+  TAIL_LINES: 1000,
+
+  COMMAND_TIMEOUT_MS: 15000,
+
+  MAX_SEARCH_LENGTH: 200,
+});
+
+export default PROJECT_RUNTIME_LOG_CONFIG;

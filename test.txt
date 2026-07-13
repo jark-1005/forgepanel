@@ -1,0 +1,672 @@
+Write-Host ""
+>> Write-Host "=== FORGEPANEL FILE MANAGER PHASE 2B CONTROLLED RUNTIME AUDIT ===" -ForegroundColor Cyan
+>> Write-Host ""
+>> 
+>> $BaseUrl = "http://localhost:3000/api"
+>> $ProjectId = "6a4bc5b2997b97b0a772e866"
+>> 
+>> # USE SAME WORKING LOGIN CREDS
+>> $Email = "admin@forgepanel.local"
+>> $Password = "YOUR_WORKING_PASSWORD"
+>> 
+>> $Passed = 0
+>> $Failed = 0
+>> 
+>> function Pass-Test {
+>>     param([string]$Name)
+>> 
+>>     $script:Passed++
+>> 
+>>     Write-Host "PASS  $Name" -ForegroundColor Green
+>> }
+>> 
+>> function Fail-Test {
+>>     param([string]$Name)
+>> 
+>>     $script:Failed++
+>> 
+>>     Write-Host "FAIL  $Name" -ForegroundColor Red
+>> }
+>> 
+>> function Invoke-Api {
+>>     param(
+>>         [string]$Method,
+>>         [string]$Uri,
+>>         $Body = $null
+>>     )
+>> 
+>>     try {
+>>         $Params = @{
+>>             Method      = $Method
+>>             Uri         = $Uri
+>>             Headers     = @{
+>>                 Authorization = "Bearer $Token"
+>>             }
+>>             ErrorAction = "Stop"
+>>         }
+>> 
+>>         if ($null -ne $Body) {
+>>             $Params.ContentType = "application/json"
+>>             $Params.Body =
+>>                 $Body |
+>>                 ConvertTo-Json -Depth 10
+>>         }
+>> 
+>>         $Response =
+>>             Invoke-RestMethod @Params
+>> 
+>>         return @{
+>>             Success = $true
+>>             Status  = 200
+>>             Body    = $Response
+>>             Raw     = (
+>>                 $Response |
+>>                 ConvertTo-Json -Depth 20
+>>             )
+>>         }
+>>     }
+>>     catch {
+>>         $Status = 0
+>>         $Raw = ""
+>> 
+>>         if ($_.Exception.Response) {
+>>             $Status =
+>>                 [int]$_.Exception.Response.StatusCode
+>>         }
+>> 
+>>         if ($_.ErrorDetails.Message) {
+>>             $Raw = $_.ErrorDetails.Message
+>>         }
+>>         else {
+>>             $Raw = $_.Exception.Message
+>>         }
+>> 
+>>         return @{
+>>             Success = $false
+>>             Status  = $Status
+>>             Body    = $null
+>>             Raw     = $Raw
+>>         }
+>>     }
+>> }
+>> 
+>> function Test-ErrorContract {
+>>     param(
+>>         [string]$Name,
+>>         $Response,
+>>         [int]$ExpectedStatus,
+>>         [string]$ExpectedMessage
+>>     )
+>> 
+>>     Write-Host "STATUS: $($Response.Status)"
+>>     Write-Host "BODY:"
+>>     Write-Host $Response.Raw
+>>     Write-Host ""
+>> 
+>>     if (
+>>         $Response.Status -eq $ExpectedStatus -and
+>>         $Response.Raw -match [regex]::Escape(
+>>             $ExpectedMessage
+>>         )
+>>     ) {
+>>         Pass-Test $Name
+>>     }
+>>     else {
+>>         Write-Host "EXPECTED STATUS: $ExpectedStatus"
+>>         Write-Host "EXPECTED MESSAGE: $ExpectedMessage"
+>> 
+>>         Fail-Test $Name
+>>     }
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # LOGIN
+>> # ------------------------------------------------------------
+>> 
+>> $LoginBody = @{
+>>     email    = $Email
+>>     password = $Password
+>> } | ConvertTo-Json
+>> 
+>> try {
+>>     $Login =
+>>         Invoke-RestMethod `
+>>             -Method POST `
+>>             -Uri "$BaseUrl/auth/login" `
+>>             -ContentType "application/json" `
+>>             -Body $LoginBody `
+>>             -ErrorAction Stop
+>> 
+>>     $Token = $Login.data.token
+>> 
+>>     if ([string]::IsNullOrWhiteSpace($Token)) {
+>>         throw "LOGIN TOKEN MISSING"
+>>     }
+>> 
+>>     Write-Host "LOGIN OK" -ForegroundColor Green
+>> }
+>> catch {
+>>     Write-Host "LOGIN FAILED" -ForegroundColor Red
+>> 
+>>     if ($_.ErrorDetails.Message) {
+>>         Write-Host $_.ErrorDetails.Message
+>>     }
+>>     else {
+>>         Write-Host $_.Exception.Message
+>>     }
+>> 
+>>     throw
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # VERIFY BASE RUNTIME
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== VERIFY BASE RUNTIME ===" -ForegroundColor Cyan
+>> 
+>> $Runtime =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri "$BaseUrl/projects/$ProjectId/runtime"
+>> 
+>> if (-not $Runtime.Success) {
+>>     Write-Host $Runtime.Raw
+>>     throw "BASE RUNTIME REQUEST FAILED"
+>> }
+>> 
+>> $Runtime.Body.data |
+>>     Format-List
+>> 
+>> if (
+>>     $Runtime.Body.data.status -ne "online"
+>> ) {
+>>     throw "BASE RUNTIME IS NOT ONLINE"
+>> }
+>> 
+>> Write-Host "BASE RUNTIME OK" -ForegroundColor Green
+>> 
+>> # ------------------------------------------------------------
+>> # AUDIT PATHS
+>> # ------------------------------------------------------------
+>> 
+>> $AuditId =
+>>     [DateTimeOffset]::UtcNow
+>>         .ToUnixTimeMilliseconds()
+>> 
+>> $AuditFile =
+>>     "phase2b-write-$AuditId.txt"
+>> 
+>> $MissingFile =
+>>     "phase2b-missing-$AuditId.txt"
+>> 
+>> Write-Host ""
+>> Write-Host "AUDIT ID: $AuditId"
+>> Write-Host "AUDIT FILE: $AuditFile"
+>> 
+>> # ------------------------------------------------------------
+>> # CREATE AUDIT FILE
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== SETUP - CREATE AUDIT FILE ===" -ForegroundColor Cyan
+>> 
+>> $Create =
+>>     Invoke-Api `
+>>         -Method POST `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files" `
+>>         -Body @{
+>>             path = $AuditFile
+>>         }
+>> 
+>> Write-Host $Create.Raw
+>> 
+>> if (-not $Create.Success) {
+>>     throw "AUDIT FILE CREATE FAILED"
+>> }
+>> 
+>> Write-Host "AUDIT FILE CREATED" -ForegroundColor Green
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 1 - MULTILINE WRITE
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 1 - MULTILINE WRITE ===" -ForegroundColor Cyan
+>> 
+>> $MultilineContent = @'
+>> ForgePanel Phase 2B
+>> controlled write audit
+>> line three
+>> '@
+>> 
+>> $Write =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = $AuditFile
+>>             content = $MultilineContent
+>>         }
+>> 
+>> Write-Host $Write.Raw
+>> 
+>> if (
+>>     $Write.Success -and
+>>     $Write.Body.data.size -eq
+>>         [Text.Encoding]::UTF8.GetByteCount(
+>>             $MultilineContent
+>>         )
+>> ) {
+>>     Pass-Test "MULTILINE WRITE"
+>> }
+>> else {
+>>     Fail-Test "MULTILINE WRITE"
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 2 - MULTILINE READ BACK
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 2 - MULTILINE READ BACK ===" -ForegroundColor Cyan
+>> 
+>> $Read =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri (
+>>             "$BaseUrl/projects/$ProjectId/files/content?path=" +
+>>             [uri]::EscapeDataString($AuditFile)
+>>         )
+>> 
+>> Write-Host $Read.Raw
+>> 
+>> if (
+>>     $Read.Success -and
+>>     $Read.Body.data.content -ceq
+>>         $MultilineContent
+>> ) {
+>>     Pass-Test "MULTILINE READ BACK"
+>> }
+>> else {
+>>     Fail-Test "MULTILINE READ BACK"
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 3 - EMPTY CONTENT
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 3 - EMPTY CONTENT WRITE ===" -ForegroundColor Cyan
+>> 
+>> $EmptyWrite =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = $AuditFile
+>>             content = ""
+>>         }
+>> 
+>> Write-Host $EmptyWrite.Raw
+>> 
+>> $EmptyRead =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri (
+>>             "$BaseUrl/projects/$ProjectId/files/content?path=" +
+>>             [uri]::EscapeDataString($AuditFile)
+>>         )
+>> 
+>> if (
+>>     $EmptyWrite.Success -and
+>>     $EmptyWrite.Body.data.size -eq 0 -and
+>>     $EmptyRead.Success -and
+>>     $EmptyRead.Body.data.size -eq 0 -and
+>>     $EmptyRead.Body.data.content -ceq ""
+>> ) {
+>>     Pass-Test "EMPTY CONTENT WRITE"
+>> }
+>> else {
+>>     Write-Host "READ BODY:"
+>>     Write-Host $EmptyRead.Raw
+>> 
+>>     Fail-Test "EMPTY CONTENT WRITE"
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 4 - UNICODE CONTENT
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 4 - UNICODE UTF8 WRITE ===" -ForegroundColor Cyan
+>> 
+>> $UnicodeContent =
+>>     "ForgePanel ????? audit Ω ??"
+>> 
+>> $UnicodeBytes =
+>>     [Text.Encoding]::UTF8.GetByteCount(
+>>         $UnicodeContent
+>>     )
+>> 
+>> $UnicodeWrite =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = $AuditFile
+>>             content = $UnicodeContent
+>>         }
+>> 
+>> Write-Host $UnicodeWrite.Raw
+>> 
+>> $UnicodeRead =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri (
+>>             "$BaseUrl/projects/$ProjectId/files/content?path=" +
+>>             [uri]::EscapeDataString($AuditFile)
+>>         )
+>> 
+>> if (
+>>     $UnicodeWrite.Success -and
+>>     $UnicodeWrite.Body.data.size -eq $UnicodeBytes -and
+>>     $UnicodeRead.Success -and
+>>     $UnicodeRead.Body.data.content -ceq
+>>         $UnicodeContent
+>> ) {
+>>     Pass-Test "UNICODE UTF8 WRITE"
+>> }
+>> else {
+>>     Write-Host "EXPECTED BYTES: $UnicodeBytes"
+>>     Write-Host "READ BODY:"
+>>     Write-Host $UnicodeRead.Raw
+>> 
+>>     Fail-Test "UNICODE UTF8 WRITE"
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 5 - SHELL SENSITIVE CONTENT
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 5 - SHELL SENSITIVE CONTENT ===" -ForegroundColor Cyan
+>> 
+>> $ShellContent = @'
+>> $HOME
+>> $(whoami)
+>> `uname -a`
+>> "double quotes"
+>> 'single quotes'
+>> semicolon; pipe| ampersand&
+>> redirect> redirect<
+>> ${PATH}
+>> '@
+>> 
+>> $ShellWrite =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = $AuditFile
+>>             content = $ShellContent
+>>         }
+>> 
+>> Write-Host $ShellWrite.Raw
+>> 
+>> $ShellRead =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri (
+>>             "$BaseUrl/projects/$ProjectId/files/content?path=" +
+>>             [uri]::EscapeDataString($AuditFile)
+>>         )
+>> 
+>> if (
+>>     $ShellWrite.Success -and
+>>     $ShellRead.Success -and
+>>     $ShellRead.Body.data.content -ceq
+>>         $ShellContent
+>> ) {
+>>     Pass-Test "SHELL SENSITIVE CONTENT"
+>> }
+>> else {
+>>     Write-Host "READ BODY:"
+>>     Write-Host $ShellRead.Raw
+>> 
+>>     Fail-Test "SHELL SENSITIVE CONTENT"
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 6 - MISSING FILE
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 6 - MISSING FILE ===" -ForegroundColor Cyan
+>> 
+>> $Missing =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = $MissingFile
+>>             content = "must not write"
+>>         }
+>> 
+>> Test-ErrorContract `
+>>     -Name "MISSING FILE" `
+>>     -Response $Missing `
+>>     -ExpectedStatus 404 `
+>>     -ExpectedMessage "project file was not found"
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 7 - DIRECTORY AS FILE
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 7 - DIRECTORY AS FILE ===" -ForegroundColor Cyan
+>> 
+>> $DirectoryWrite =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = "src"
+>>             content = "must not write"
+>>         }
+>> 
+>> Test-ErrorContract `
+>>     -Name "DIRECTORY AS FILE" `
+>>     -Response $DirectoryWrite `
+>>     -ExpectedStatus 400 `
+>>     -ExpectedMessage "not a regular file"
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 8 - SYMLINK ESCAPE
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 8 - SYMLINK ESCAPE ===" -ForegroundColor Cyan
+>> 
+>> $EscapeWrite =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = "escape-passwd"
+>>             content = "FORGEPANEL MUST NEVER WRITE THIS"
+>>         }
+>> 
+>> Test-ErrorContract `
+>>     -Name "SYMLINK ESCAPE" `
+>>     -Response $EscapeWrite `
+>>     -ExpectedStatus 400 `
+>>     -ExpectedMessage "escapes the project deployment root"
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 9 - SAFE INTERNAL SYMLINK
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 9 - SAFE INTERNAL SYMLINK WRITE ===" -ForegroundColor Cyan>> 
+>> $PackageBefore =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content?path=package.json"
+>> 
+>> $SafeLinkWrite =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = "internal-link"
+>>             content = $PackageBefore.Body.data.content
+>>         }
+>> 
+>> $PackageAfter =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content?path=package.json"
+>> 
+>> if (
+>>     $PackageBefore.Success -and
+>>     $SafeLinkWrite.Success -and
+>>     $PackageAfter.Success -and
+>>     $PackageAfter.Body.data.content -ceq
+>>         $PackageBefore.Body.data.content
+>> ) {
+>>     Pass-Test "SAFE INTERNAL SYMLINK WRITE"
+>> }
+>> else {
+>>     Write-Host "WRITE BODY:"
+>>     Write-Host $SafeLinkWrite.Raw
+>> 
+>>     Fail-Test "SAFE INTERNAL SYMLINK WRITE"
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 10 - OVERSIZED CONTENT
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 10 - OVERSIZED CONTENT ===" -ForegroundColor Cyan
+>> 
+>> $OversizedContent =
+>>     "A" * 1048577
+>> 
+>> $Oversized =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = $AuditFile
+>>             content = $OversizedContent
+>>         }
+>> 
+>> Test-ErrorContract `
+>>     -Name "OVERSIZED CONTENT" `
+>>     -Response $Oversized `
+>>     -ExpectedStatus 413 `
+>>     -ExpectedMessage "exceeds the read size limit"
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 11 - LEXICAL TRAVERSAL
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 11 - LEXICAL PATH TRAVERSAL ===" -ForegroundColor Cyan
+>> 
+>> $Traversal =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = "../../../../etc/passwd"
+>>             content = "FORGEPANEL"
+>>         }
+>> 
+>> Test-ErrorContract `
+>>     -Name "LEXICAL PATH TRAVERSAL" `
+>>     -Response $Traversal `
+>>     -ExpectedStatus 400 `
+>>     -ExpectedMessage "escapes the project deployment root"
+>> 
+>> # ------------------------------------------------------------
+>> # TEST 12 - FINAL EXACT READ BACK
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "=== TEST 12 - FINAL EXACT READ BACK ===" -ForegroundColor Cyan
+>> 
+>> $FinalContent =
+>>     "ForgePanel Phase 2B final exact content"
+>> 
+>> $FinalBytes =
+>>     [Text.Encoding]::UTF8.GetByteCount(
+>>         $FinalContent
+>>     )
+>> 
+>> $FinalWrite =
+>>     Invoke-Api `
+>>         -Method PUT `
+>>         -Uri "$BaseUrl/projects/$ProjectId/files/content" `
+>>         -Body @{
+>>             path    = $AuditFile
+>>             content = $FinalContent
+>>         }
+>> 
+>> $FinalRead =
+>>     Invoke-Api `
+>>         -Method GET `
+>>         -Uri (
+>>             "$BaseUrl/projects/$ProjectId/files/content?path=" +
+>>             [uri]::EscapeDataString($AuditFile)
+>>         )
+>> 
+>> Write-Host "WRITE:"
+>> Write-Host $FinalWrite.Raw
+>> 
+>> Write-Host ""
+>> Write-Host "READ:"
+>> Write-Host $FinalRead.Raw
+>> 
+>> if (
+>>     $FinalWrite.Success -and
+>>     $FinalWrite.Body.data.size -eq $FinalBytes -and
+>>     $FinalRead.Success -and
+>>     $FinalRead.Body.data.size -eq $FinalBytes -and
+>>     $FinalRead.Body.data.content -ceq
+>>         $FinalContent
+>> ) {
+>>     Pass-Test "FINAL EXACT READ BACK"
+>> }
+>> else {
+>>     Fail-Test "FINAL EXACT READ BACK"
+>> }
+>> 
+>> # ------------------------------------------------------------
+>> # RESULT
+>> # ------------------------------------------------------------
+>> 
+>> Write-Host ""
+>> Write-Host "============================================================"
+>> Write-Host "=== FORGEPANEL FILE MANAGER PHASE 2B FINAL RESULT ==="
+>> Write-Host "============================================================"
+>> Write-Host ""
+>> 
+>> Write-Host "PASSED: $Passed"
+>> Write-Host "FAILED: $Failed"
+>> Write-Host "TOTAL:  $($Passed + $Failed)"
+>> 
+>> Write-Host ""
+>> 
+>> if ($Failed -eq 0) {
+>>     Write-Host "FORGEPANEL FILE MANAGER PHASE 2B BOUNDED WRITE PASSED" -ForegroundColor Green
+>> }
+>> else {
+>>     Write-Host "FORGEPANEL FILE MANAGER PHASE 2B BOUNDED WRITE FAILED" -ForegroundColor Red
+>> }
+>> 
+>> Write-Host ""
+>> Write-Host "AUDIT ID: $AuditId"
+>> Write-Host "AUDIT FILE: $AuditFile"

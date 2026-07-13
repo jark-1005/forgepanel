@@ -1,0 +1,598 @@
+
+
+============================================================
+FILE: .\index.js
+============================================================
+
+import { Router } from "express";
+
+import authRoutes from "../modules/auth/routes/auth.routes.js";
+import serverRoutes from "../modules/servers/routes/server.routes.js";
+import projectRoutes from "../modules/projects/routes/project.routes.js";
+import deploymentRoutes from "../modules/deployments/routes/deployments.routes.js";
+import pm2Routes from "../modules/pm2/routes/pm2.routes.js";
+import gitRoutes from "../modules/git/routes/git.routes.js";
+
+import filesystemModule from "../modules/filesystem/index.js";
+import gitCredentialRoutes from "../modules/git-credentials/index.js";
+import sshKeyRoutes from "../modules/ssh-keys/index.js";
+
+const router = Router();
+
+/*
+-------------------------------------------------------
+CORE ROUTES
+-------------------------------------------------------
+*/
+
+router.use(
+  "/auth",
+  authRoutes
+);
+
+router.use(
+  "/servers",
+  serverRoutes
+);
+
+router.use(
+  "/projects",
+  projectRoutes
+);
+
+router.use(
+  "/pm2",
+  pm2Routes
+);
+
+router.use(
+  "/git",
+  gitRoutes
+);
+
+router.use(
+  "/deployments",
+  deploymentRoutes
+);
+
+/*
+-------------------------------------------------------
+GIT AUTHENTICATION
+-------------------------------------------------------
+*/
+
+router.use(
+  "/git-credentials",
+  gitCredentialRoutes
+);
+
+router.use(
+  "/ssh-keys",
+  sshKeyRoutes
+);
+
+/*
+-------------------------------------------------------
+FILESYSTEM
+-------------------------------------------------------
+*/
+
+router.use(
+  "/filesystem",
+  filesystemModule
+);
+
+export default router;
+
+============================ END ============================
+
+
+============================================================
+FILE: .\routes\index.js
+============================================================
+
+MISSING FILE
+
+============================ END ============================
+
+
+============================================================
+FILE: .\sockets\index.js
+============================================================
+
+MISSING FILE
+
+============================ END ============================
+
+
+============================================================
+FILE: .\config\socket.js
+============================================================
+
+import { Server } from "socket.io";
+
+import terminalSocket from "../modules/terminal/sockets/terminal.socket.js";
+import monitoringSocket from "../modules/monitoring/sockets/monitoring.socket.js";
+import filesystemSocket from "../modules/filesystem/sockets/filesystem.socket.js";
+import deploymentSocket from "../modules/deployments/sockets/deployments.socket.js";
+import backupsSocket from "../modules/backups/sockets/backups.socket.js";
+
+export default function initializeSocket(server) {
+  const io = new Server(server, {
+    cors: {
+      origin: "*",
+      credentials: true,
+    },
+  });
+
+  terminalSocket(io);
+  monitoringSocket(io);
+  filesystemSocket(io);
+  deploymentsSocket(io);
+  backupsSocket(io);
+
+  return io;
+}
+
+============================ END ============================
+
+
+============================================================
+FILE: .\server.js
+============================================================
+
+import http from "http";
+
+import app from "./app.js";
+
+import env from "./config/env.js";
+import connectDatabase from "./config/database.js";
+import initializeSocket from "./config/socket.js";
+
+import deploymentBootstrap from "./modules/deployments/deployment.bootstrap.js";
+
+import registerSockets from "./sockets/index.js";
+import registerBackups from "./modules/backups/index.js";
+
+import monitoringJob from "./modules/monitoring/jobs/monitoring.job.js";
+
+import { logger } from "./utils/logger.js";
+
+const startServer = async () => {
+  try {
+    /*
+    -------------------------------------------------------
+    DATABASE
+    -------------------------------------------------------
+    */
+
+    await connectDatabase();
+
+    /*
+    -------------------------------------------------------
+    HTTP SERVER
+    -------------------------------------------------------
+    */
+
+    const server = http.createServer(app);
+
+    /*
+    -------------------------------------------------------
+    SOCKET.IO
+    -------------------------------------------------------
+    */
+
+    const io = initializeSocket(server);
+
+    /*
+    -------------------------------------------------------
+    SOCKET MODULES
+    -------------------------------------------------------
+    */
+
+    registerSockets(io);
+
+    registerBackups(io);
+
+    /*
+    -------------------------------------------------------
+    BACKGROUND JOBS
+    -------------------------------------------------------
+    */
+
+    monitoringJob.start();
+
+    /*
+    -------------------------------------------------------
+    DEPLOYMENT BOOTSTRAP
+    -------------------------------------------------------
+    */
+
+    await deploymentBootstrap();
+
+    /*
+    -------------------------------------------------------
+    START SERVER
+    -------------------------------------------------------
+    */
+
+    server.listen(env.PORT, () => {
+      logger.success(
+        `🚀 ForgePanel running on http://localhost:${env.PORT}`
+      );
+    });
+  } catch (error) {
+    logger.error(error.message);
+
+    process.exit(1);
+  }
+};
+
+startServer();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\sockets\deployments.socket.js
+============================================================
+
+import deploymentLogService from "../services/deployment-log.service.js";
+
+import deploymentSocketService from "../services/deployment-socket.service.js";
+
+import deploymentEvents from "./deployments.events.js";
+
+function getDeploymentRoom(
+  deploymentId
+) {
+  return `deployment:${deploymentId}`;
+}
+
+export default function deploymentSocket(
+  io,
+  socket
+) {
+  /*
+  -------------------------------------------------------
+  SUBSCRIBE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  socket.on(
+    "deployment:subscribe",
+    async (
+      payload = {},
+      callback
+    ) => {
+      try {
+        const deploymentId =
+          payload.deploymentId;
+
+        if (!deploymentId) {
+          throw new Error(
+            "Deployment ID is required."
+          );
+        }
+
+        /*
+        -------------------------------------------------------
+        AUTHORIZE
+        -------------------------------------------------------
+        */
+
+        const deployment =
+          await deploymentSocketService.authorize(
+            deploymentId,
+            socket.user
+          );
+
+        const room =
+          getDeploymentRoom(
+            deployment._id.toString()
+          );
+
+        /*
+        -------------------------------------------------------
+        JOIN ROOM FIRST
+        -------------------------------------------------------
+
+        Join before replay.
+
+        New live logs emitted during replay are not lost.
+        Frontend deduplicates using sequence.
+        -------------------------------------------------------
+        */
+
+        await socket.join(
+          room
+        );
+
+        /*
+        -------------------------------------------------------
+        HISTORICAL LOG REPLAY
+        -------------------------------------------------------
+        */
+
+        const logs =
+          await deploymentLogService
+            .getByDeployment(
+              deployment._id,
+              {
+                afterSequence:
+                  payload.afterSequence ||
+                  0,
+
+                limit:
+                  payload.limit ||
+                  1000,
+              }
+            );
+
+        socket.emit(
+          "deployment:history",
+          {
+            deploymentId:
+              deployment._id,
+
+            logs,
+
+            status:
+              deployment.status,
+
+            healthStatus:
+              deployment.healthStatus,
+
+            isCurrent:
+              deployment.isCurrent,
+
+            recoveryAttempted:
+              deployment.recoveryAttempted,
+
+            recoverySuccessful:
+              deployment.recoverySuccessful,
+
+            recoveryErrorMessage:
+              deployment.recoveryErrorMessage,
+          }
+        );
+
+        callback?.({
+          success:
+            true,
+
+          deploymentId:
+            deployment._id,
+
+          room,
+
+          logs:
+            logs.length,
+        });
+      } catch (error) {
+        callback?.({
+          success:
+            false,
+
+          message:
+            error.message,
+        });
+
+        socket.emit(
+          "deployment:error",
+          {
+            message:
+              error.message,
+          }
+        );
+      }
+    }
+  );
+
+  /*
+  -------------------------------------------------------
+  UNSUBSCRIBE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  socket.on(
+    "deployment:unsubscribe",
+    async (
+      payload = {},
+      callback
+    ) => {
+      try {
+        const deploymentId =
+          payload.deploymentId;
+
+        if (!deploymentId) {
+          throw new Error(
+            "Deployment ID is required."
+          );
+        }
+
+        const room =
+          getDeploymentRoom(
+            deploymentId
+          );
+
+        await socket.leave(
+          room
+        );
+
+        callback?.({
+          success:
+            true,
+
+          deploymentId,
+        });
+      } catch (error) {
+        callback?.({
+          success:
+            false,
+
+          message:
+            error.message,
+        });
+      }
+    }
+  );
+}
+
+/*
+-------------------------------------------------------
+REGISTER DEPLOYMENT EVENT BRIDGE
+-------------------------------------------------------
+*/
+
+export function registerDeploymentEventBridge(
+  io
+) {
+  /*
+  -------------------------------------------------------
+  LIVE LOG
+  -------------------------------------------------------
+  */
+
+  deploymentEvents.on(
+    "deployment:log",
+    (log) => {
+      const deploymentId =
+        log.deployment?.toString();
+
+      if (!deploymentId) {
+        return;
+      }
+
+      io
+        .to(
+          getDeploymentRoom(
+            deploymentId
+          )
+        )
+        .emit(
+          "deployment:log",
+          log
+        );
+    }
+  );
+
+  /*
+  -------------------------------------------------------
+  STATUS
+  -------------------------------------------------------
+  */
+
+  deploymentEvents.on(
+    "deployment:status",
+    (data) => {
+      const deploymentId =
+        data.deploymentId?.toString();
+
+      if (!deploymentId) {
+        return;
+      }
+
+      io
+        .to(
+          getDeploymentRoom(
+            deploymentId
+          )
+        )
+        .emit(
+          "deployment:status",
+          data
+        );
+    }
+  );
+}
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\events\deployments.events.js
+============================================================
+
+// deployments.events.js
+
+export default {};
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\backups\index.js
+============================================================
+
+export { default as controller } from "./controllers/backups.controller.js";
+export { default as service } from "./services/backups.service.js";
+export { default as repository } from "./repositories/backups.repository.js";
+import backupsSocket from "./sockets/backups.socket.js";
+
+export default function register(io) {
+    backupsSocket(io);
+}
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\backups\sockets\backups.socket.js
+============================================================
+
+import backupsRepository from "../repositories/backups.repository.js";
+
+export default function backupsSocket(io) {
+  io.on("connection", (socket) => {
+    /*
+    ------------------------------------------
+    JOIN PROJECT ROOM
+    ------------------------------------------
+    */
+
+    socket.on(
+      "backups:join",
+      ({ projectId }) => {
+        socket.join(`backups:${projectId}`);
+      }
+    );
+
+    /*
+    ------------------------------------------
+    LEAVE PROJECT ROOM
+    ------------------------------------------
+    */
+
+    socket.on(
+      "backups:leave",
+      ({ projectId }) => {
+        socket.leave(`backups:${projectId}`);
+      }
+    );
+
+    /*
+    ------------------------------------------
+    GET LATEST BACKUPS
+    ------------------------------------------
+    */
+
+    socket.on(
+      "backups:list",
+      async ({ projectId }) => {
+        const backups =
+          await backupsRepository.findByProject(
+            projectId
+          );
+
+        socket.emit(
+          "backups:list",
+          backups
+        );
+      }
+    );
+  });
+}
+
+============================ END ============================
+

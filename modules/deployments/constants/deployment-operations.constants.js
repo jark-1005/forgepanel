@@ -1,0 +1,111 @@
+const DEPLOYMENT_OPERATIONS = {
+  DEPLOYMENT:
+    "deployment",
+
+  ROLLBACK:
+    "rollback",
+};
+
+const DEPLOYMENT_OPERATION_VALUES =
+  Object.freeze([
+    DEPLOYMENT_OPERATIONS
+      .DEPLOYMENT,
+
+    DEPLOYMENT_OPERATIONS
+      .ROLLBACK,
+  ]);
+
+const DEPLOYMENT_RELEASE_TYPES = {
+  DEPLOYMENT:
+    "deployment",
+
+  ROLLBACK:
+    "rollback",
+};
+
+const DEPLOYMENT_RELEASE_TYPE_VALUES =
+  Object.freeze([
+    DEPLOYMENT_RELEASE_TYPES
+      .DEPLOYMENT,
+
+    DEPLOYMENT_RELEASE_TYPES
+      .ROLLBACK,
+  ]);
+
+const DEPLOYMENT_RELEASE_STATES = {
+  PENDING:
+    "pending",
+
+  ACTIVE:
+    "active",
+
+  RETIRED:
+    "retired",
+
+  FAILED:
+    "failed",
+};
+
+const DEPLOYMENT_RELEASE_STATE_VALUES =
+  Object.freeze([
+    DEPLOYMENT_RELEASE_STATES
+      .PENDING,
+
+    DEPLOYMENT_RELEASE_STATES
+      .ACTIVE,
+
+    DEPLOYMENT_RELEASE_STATES
+      .RETIRED,
+
+    DEPLOYMENT_RELEASE_STATES
+      .FAILED,
+  ]);
+
+const DEPLOYMENT_CLAIM_STATES = {
+  UNCLAIMED:
+    "unclaimed",
+
+  CLAIMED:
+    "claimed",
+
+  RELEASED:
+    "released",
+
+  STALE:
+    "stale",
+};
+
+const DEPLOYMENT_CLAIM_STATE_VALUES =
+  Object.freeze([
+    DEPLOYMENT_CLAIM_STATES
+      .UNCLAIMED,
+
+    DEPLOYMENT_CLAIM_STATES
+      .CLAIMED,
+
+    DEPLOYMENT_CLAIM_STATES
+      .RELEASED,
+
+    DEPLOYMENT_CLAIM_STATES
+      .STALE,
+  ]);
+
+export {
+  DEPLOYMENT_OPERATIONS,
+
+  DEPLOYMENT_OPERATION_VALUES,
+
+  DEPLOYMENT_RELEASE_TYPES,
+
+  DEPLOYMENT_RELEASE_TYPE_VALUES,
+
+  DEPLOYMENT_RELEASE_STATES,
+
+  DEPLOYMENT_RELEASE_STATE_VALUES,
+
+  DEPLOYMENT_CLAIM_STATES,
+
+  DEPLOYMENT_CLAIM_STATE_VALUES,
+};
+
+export default DEPLOYMENT_OPERATIONS;

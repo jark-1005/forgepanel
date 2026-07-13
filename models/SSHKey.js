@@ -1,37 +1,136 @@
 import mongoose from "mongoose";
 
-const sshKeySchema = new mongoose.Schema(
-  {
-    name: {
-      type: String,
-      required: true,
-    },
+const sshKeySchema =
+  new mongoose.Schema(
+    {
+      name: {
+        type:
+          String,
 
-    publicKey: {
-      type: String,
-      required: true,
-    },
+        required:
+          true,
 
-    privateKey: {
-      type: String,
-      required: true,
-      select: false,
-    },
+        trim:
+          true,
 
-    fingerprint: {
-      type: String,
-      unique: true,
-    },
+        maxlength:
+          100,
+      },
 
-    createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
+      publicKey: {
+        type:
+          String,
+
+        required:
+          true,
+      },
+
+      encryptedPrivateKey: {
+        type:
+          String,
+
+        required:
+          true,
+
+        select:
+          false,
+      },
+
+      encryptionIv: {
+        type:
+          String,
+
+        required:
+          true,
+
+        select:
+          false,
+      },
+
+      encryptionAuthTag: {
+        type:
+          String,
+
+        required:
+          true,
+
+        select:
+          false,
+      },
+
+      fingerprint: {
+        type:
+          String,
+
+        required:
+          true,
+
+        unique:
+          true,
+
+        index:
+          true,
+      },
+
+      createdBy: {
+        type:
+          mongoose.Schema.Types.ObjectId,
+
+        ref:
+          "User",
+
+        required:
+          true,
+
+        index:
+          true,
+      },
+
+      lastUsedAt: {
+        type:
+          Date,
+
+        default:
+          null,
+      },
+
+      isDeleted: {
+        type:
+          Boolean,
+
+        default:
+          false,
+
+        index:
+          true,
+      },
+
+      deletedAt: {
+        type:
+          Date,
+
+        default:
+          null,
+      },
     },
-  },
-  {
-    timestamps: true,
-  }
+    {
+      timestamps:
+        true,
+
+      versionKey:
+        false,
+    }
+  );
+
+sshKeySchema.index({
+  createdBy:
+    1,
+
+  createdAt:
+    -1,
+});
+
+export default mongoose.model(
+  "SSHKey",
+  sshKeySchema
 );
-
-export default mongoose.model("SSHKey", sshKeySchema);

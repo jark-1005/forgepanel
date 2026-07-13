@@ -1,0 +1,566 @@
+﻿import projectDeploymentService from "../../projects/services/project-deployment.service.js";
+
+import deploymentExecutionPersistence from "../../../integrations/deployment/orchestration/deployment-execution.persistence.js";
+
+import deploymentRepository from "../repositories/deployments.repository.js";
+
+import deploymentEvents from "../events/deployments.events.js";
+
+import projectRepository from "../../projects/repositories/project.repository.js";
+import backupsService from "../../backups/services/backups.service.js";
+class DeploymentWorker {
+  /*
+  -------------------------------------------------------
+  EXECUTE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async execute(
+    project,
+    server,
+    deployment
+  ) {
+    const startedAt =
+      new Date();
+
+    let claimedDeployment =
+      null;
+
+    let deploymentError =
+      null;
+let deploymentWarning =
+  "";
+    let projectLocked =
+      false;
+
+    try {
+      /*
+      -------------------------------------------------------
+      ATOMICALLY CLAIM DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      claimedDeployment =
+        await deploymentRepository.claimQueued(
+          deployment._id,
+          startedAt
+        );
+
+      if (!claimedDeployment) {
+        console.warn(
+          `Deployment ${deployment._id} was not claimed because it is no longer queued.`
+        );
+
+        return {
+          skipped: true,
+
+          reason:
+            "deployment-not-queued",
+        };
+      }
+
+      /*
+      -------------------------------------------------------
+      USE CLAIMED SNAPSHOT
+      -------------------------------------------------------
+      */
+
+      deployment =
+        claimedDeployment;
+
+      /*
+      -------------------------------------------------------
+      EMIT RUNNING STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "running",
+
+        trigger:
+          deployment.trigger ||
+          "manual",
+
+        startedAt,
+      });
+
+      /*
+      -------------------------------------------------------
+      LOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          deploymentLocked:
+            true,
+
+          status:
+            "deploying",
+        }
+      );
+
+      projectLocked =
+        true;
+
+      /*
+      -------------------------------------------------------
+      EXECUTE DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      const execution =
+        await projectDeploymentService
+          .executeProjectDeploymentExecution(
+            project._id,
+            {
+              _id:
+                deployment.triggeredBy,
+            }
+          );
+
+      const results =
+        await deploymentExecutionPersistence
+          .persist({
+            deploymentId:
+              deployment._id,
+
+            projectId:
+              project._id,
+
+            serverId:
+              server._id,
+
+            execution,
+          });
+/*
+-------------------------------------------------------
+CREATE SUCCESSFUL RELEASE SNAPSHOT
+-------------------------------------------------------
+*/
+
+let releaseBackup =
+  null;
+
+try {
+  releaseBackup =
+    await backupsService.createAndWait(
+      {
+        project:
+          project._id,
+
+        type:
+          "project",
+
+        method:
+          "release-snapshot",
+
+        filename:
+          `release-${deployment.deploymentNumber}-${Date.now()}.tar.gz`,
+
+        path:
+          "/var/backups/forgepanel",
+
+        compression:
+          "tar.gz",
+      },
+
+      {
+        _id:
+          deployment.triggeredBy,
+      }
+    );
+
+  await deploymentRepository.update(
+    deployment._id,
+    {
+      releaseBackup:
+        releaseBackup._id,
+
+      rollbackAvailable:
+        true,
+    }
+  );
+
+  deployment.releaseBackup =
+    releaseBackup._id;
+
+  deployment.rollbackAvailable =
+    true;
+} catch (snapshotError) {
+  /*
+  -------------------------------------------------------
+  APPLICATION IS ALREADY LIVE AND HEALTHY
+
+  SNAPSHOT FAILURE MUST NOT MARK DEPLOYMENT FAILED
+  -------------------------------------------------------
+  */
+deploymentWarning =
+  `Deployment succeeded, but release snapshot failed: ${snapshotError.message}`;
+  deployment.releaseBackup =
+    null;
+
+  deployment.rollbackAvailable =
+    false;
+
+  await deploymentRepository.update(
+    deployment._id,
+    {
+      releaseBackup:
+        null,
+
+      rollbackAvailable:
+        false,
+
+      errorMessage:
+        `Deployment succeeded, but release snapshot failed: ${snapshotError.message}`,
+    }
+  );
+
+  console.error(
+    `Release snapshot failed for deployment ${deployment._id}:`,
+    snapshotError
+  );
+}
+      /*
+      -------------------------------------------------------
+      FINISH TIME
+      -------------------------------------------------------
+      */
+
+      const finishedAt =
+        new Date();
+
+      const duration =
+        finishedAt.getTime() -
+        startedAt.getTime();
+
+      /*
+      -------------------------------------------------------
+      SYNC DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      deployment.status =
+        "success";
+
+      deployment.finishedAt =
+        finishedAt;
+
+      deployment.duration =
+        duration;
+
+      deployment.exitCode =
+        0;
+
+      /*
+      -------------------------------------------------------
+      MARK SUCCESS
+      -------------------------------------------------------
+      */
+
+    await deploymentRepository.update(
+  deployment._id,
+  {
+    status:
+      "success",
+
+    healthStatus:
+      deployment.healthStatus ||
+      "skipped",
+
+    releaseBackup:
+      deployment.releaseBackup ||
+      null,
+
+    rollbackAvailable:
+      Boolean(
+        deployment.releaseBackup
+      ),
+
+    exitCode:
+      0,
+
+    finishedAt,
+
+    duration,
+
+    errorMessage:
+      deploymentWarning,
+  }
+);
+
+      /*
+      -------------------------------------------------------
+      MARK DEPLOYMENT CURRENT
+      -------------------------------------------------------
+      */
+
+      try {
+        const currentDeployment =
+          await deploymentRepository.markCurrent(
+            deployment._id,
+            project._id
+          );
+
+        if (!currentDeployment) {
+          throw new Error(
+            "Deployment current-state switch returned no deployment."
+          );
+        }
+
+        deployment.isCurrent =
+          true;
+      } catch (error) {
+        /*
+        -------------------------------------------------------
+        APPLICATION IS ALREADY LIVE
+
+        DO NOT FAIL THE DEPLOYMENT BECAUSE
+        CURRENT-STATE METADATA TRACKING FAILED.
+        -------------------------------------------------------
+        */
+
+        console.error(
+          `Deployment ${deployment._id} is live but current-state tracking failed:`,
+          error
+        );
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            errorMessage:
+              `Application deployed successfully, but current deployment tracking failed: ${error.message}`,
+          }
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      UPDATE PROJECT
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          status:
+            "running",
+
+          lastDeployment:
+            finishedAt,
+
+          lastSuccessfulDeployment:
+            finishedAt,
+
+          lastBuildStatus:
+            "success",
+        }
+      );
+
+      /*
+      -------------------------------------------------------
+      EMIT SUCCESS STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "success",
+
+        trigger:
+          deployment.trigger ||
+          "manual",
+
+        healthStatus:
+          deployment.healthStatus ||
+          "skipped",
+
+        isCurrent:
+          deployment.isCurrent ||
+          false,
+
+        finishedAt,
+
+        duration,
+      });
+
+      return results;
+    } catch (error) {
+      deploymentError =
+        error;
+
+      /*
+      -------------------------------------------------------
+      ONLY FAIL CLAIMED DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      if (claimedDeployment) {
+        const finishedAt =
+          new Date();
+
+        const duration =
+          finishedAt.getTime() -
+          startedAt.getTime();
+
+        /*
+        -------------------------------------------------------
+        SYNC DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        deployment.status =
+          "failed";
+
+        deployment.finishedAt =
+          finishedAt;
+
+        deployment.duration =
+          duration;
+
+        deployment.exitCode =
+          1;
+
+        /*
+        -------------------------------------------------------
+        MARK DEPLOYMENT FAILED
+        -------------------------------------------------------
+        */
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            status:
+              "failed",
+
+            healthStatus:
+              deployment.healthStatus ===
+              "unhealthy"
+                ? "unhealthy"
+                : deployment.healthStatus ||
+                  "pending",
+
+            exitCode:
+              1,
+
+            errorMessage:
+              error.message ||
+              "Deployment failed.",
+
+            finishedAt,
+
+            duration,
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        UPDATE PROJECT FAILURE
+        -------------------------------------------------------
+        */
+
+        await projectRepository.update(
+          project._id,
+          {
+            status:
+              "errored",
+
+            lastDeployment:
+              finishedAt,
+
+            lastBuildStatus:
+              "failed",
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        EMIT FAILED STATUS
+        -------------------------------------------------------
+        */
+
+        deploymentEvents.emitStatus({
+          deploymentId:
+            deployment._id,
+
+          projectId:
+            project._id,
+
+          serverId:
+            server._id,
+
+          status:
+            "failed",
+
+          trigger:
+            deployment.trigger ||
+            "manual",
+
+          healthStatus:
+            deployment.healthStatus ||
+            "pending",
+
+          errorMessage:
+            error.message ||
+            "Deployment failed.",
+
+          finishedAt,
+
+          duration,
+        });
+      }
+
+      throw error;
+    } finally {
+      /*
+      -------------------------------------------------------
+      UNLOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      if (projectLocked) {
+        try {
+          await projectRepository.update(
+            project._id,
+            {
+              deploymentLocked:
+                false,
+            }
+          );
+        } catch (unlockError) {
+          console.error(
+            `Failed to unlock project ${project._id}:`,
+            unlockError
+          );
+
+          if (!deploymentError) {
+            throw unlockError;
+          }
+        }
+      }
+    }
+  }
+}
+
+export default new DeploymentWorker();

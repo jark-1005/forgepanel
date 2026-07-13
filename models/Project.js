@@ -20,7 +20,7 @@ const projectSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      index: true,
+  
     },
 
     description: {
@@ -36,8 +36,15 @@ const projectSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
+   
     },
+    workspace: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "Workspace",
+  required: false,
+  default: null,
+  index: true,
+},
 
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -48,7 +55,7 @@ const projectSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Server",
       required: true,
-      index: true,
+   
     },
 
     /* -------------------------------------------------------
@@ -76,12 +83,76 @@ const projectSchema = new mongoose.Schema(
       ],
       default: "github",
     },
+    gitCredential: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "GitCredential",
+  default: null,
+},
 
+deploymentStrategy: {
+    type: String,
+    enum: [
+        "rolling",
+        "recreate",
+        "blue-green"
+    ],
+    default: "rolling"
+},
+lastBuildStatus: {
+    type: String,
+    enum: [
+        "success",
+        "failed",
+        "pending"
+    ],
+    default: "pending"
+},
+
+organization: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Organization",
+    required: false,
+    default: null,
+    index: true,
+},
+workspace: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Workspace",
+    required: false,
+    default: null,
+    index: true,
+},
+lastCommitHash: {
+    type: String,
+    default: ""
+},
+
+lastCommitMessage: {
+    type: String,
+    default: ""
+},
+icon: {
+    type: String,
+    default: ""
+},
+
+favorite: {
+    type: Boolean,
+    default: false,
+},
+archived: {
+    type: Boolean,
+    default: false,
+},
     autoDeploy: {
       type: Boolean,
       default: false,
     },
-
+webhookSecret: {
+  type: String,
+  default: "",
+  select: false,
+},
     /* -------------------------------------------------------
      * FRAMEWORK
      * ----------------------------------------------------- */
@@ -190,7 +261,7 @@ const projectSchema = new mongoose.Schema(
         "errored",
       ],
       default: "offline",
-      index: true,
+  
     },
 
     lastDeployment: {
@@ -207,12 +278,43 @@ const projectSchema = new mongoose.Schema(
         trim: true,
       },
     ],
+deploymentPath: {
+  type: String,
+  required: true,
+},
 
+repositoryVisibility: {
+  type: String,
+  enum: ["public", "private"],
+  default: "private",
+},
+protectedBranch: {
+  type: Boolean,
+  default: false,
+},
+publishDirectory: {
+  type: String,
+  default: "dist",
+},
+deploymentType: {
+  type: String,
+  enum: [
+    "pm2",
+    "docker",
+    "static",
+    "python",
+  ],
+  default: "pm2",
+},
     notes: {
       type: String,
       default: "",
     },
-
+lastSuccessfulDeployment: Date,
+deploymentLocked: {
+  type: Boolean,
+  default: false,
+},
     /* -------------------------------------------------------
      * SOFT DELETE
      * ----------------------------------------------------- */
@@ -220,7 +322,7 @@ const projectSchema = new mongoose.Schema(
     isDeleted: {
       type: Boolean,
       default: false,
-      index: true,
+
     },
 
     deletedAt: {
@@ -238,7 +340,7 @@ const projectSchema = new mongoose.Schema(
  * INDEXES
  * ----------------------------------------------------- */
 
-projectSchema.index({ slug: 1 });
+
 
 projectSchema.index({ server: 1 });
 
@@ -246,8 +348,28 @@ projectSchema.index({ createdBy: 1 });
 
 projectSchema.index({ status: 1 });
 
-projectSchema.index({ createdAt: -1 });
+projectSchema.index({
+  server: 1,
+  status: 1,
+  isDeleted: 1,
+});
+projectSchema.index({
+  workspace: 1,
+});
 
+projectSchema.index({
+  workspace: 1,
+  status: 1,
+});
+
+projectSchema.index({
+  workspace: 1,
+  server: 1,
+});
+
+projectSchema.index({
+  createdAt: -1,
+});
 /* -------------------------------------------------------
  * VIRTUALS
  * ----------------------------------------------------- */
@@ -298,12 +420,10 @@ projectSchema.virtual("volumes", {
  * MIDDLEWARE
  * ----------------------------------------------------- */
 
-projectSchema.pre("save", function (next) {
+projectSchema.pre("save", function () {
   if (this.slug) {
     this.slug = this.slug.toLowerCase().trim();
   }
-
-  next();
 });
 
 projectSchema.set("toJSON", {

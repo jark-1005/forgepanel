@@ -1,0 +1,933 @@
+
+
+============================================================
+FILE: .\app.js
+============================================================
+
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import compression from "compression";
+import cookieParser from "cookie-parser";
+import morgan from "morgan";
+
+import "express-async-errors";
+
+import routes from "./routes/index.js";
+
+import notFound from "./middleware/notFound.js";
+import errorHandler from "./middleware/errorHandler.js";
+
+import env from "./config/env.js";
+
+const app = express();
+
+/*
+-------------------------------------------------------
+SECURITY
+-------------------------------------------------------
+*/
+
+app.use(helmet());
+
+/*
+-------------------------------------------------------
+CORS
+-------------------------------------------------------
+*/
+
+app.use(
+  cors({
+    origin: env.CLIENT_URL,
+    credentials: true,
+  })
+);
+
+/*
+-------------------------------------------------------
+PARSERS
+-------------------------------------------------------
+*/
+
+app.use(
+  express.json({
+    limit: "10mb",
+   verify: (
+      req,
+      res,
+      buffer
+    ) => {
+      req.rawBody =
+        buffer;
+    },
+  })
+);
+
+app.use(
+  express.urlencoded({
+    extended: true,
+  })
+);
+
+app.use(cookieParser());
+
+/*
+-------------------------------------------------------
+COMPRESSION
+-------------------------------------------------------
+*/
+
+app.use(compression());
+
+/*
+-------------------------------------------------------
+LOGGER
+-------------------------------------------------------
+*/
+
+app.use(morgan("dev"));
+
+/*
+-------------------------------------------------------
+ROOT HEALTH
+-------------------------------------------------------
+*/
+
+app.get("/", (req, res) => {
+  res.json({
+    success: true,
+    message: "ForgePanel API",
+    version: "1.0.0",
+  });
+});
+
+/*
+-------------------------------------------------------
+API HEALTH
+-------------------------------------------------------
+*/
+
+app.get(
+  "/api/health",
+  (req, res) => {
+    res.json({
+      success: true,
+      status: "OK",
+      uptime: process.uptime(),
+      timestamp: new Date(),
+    });
+  }
+);
+
+/*
+-------------------------------------------------------
+API ROUTES
+-------------------------------------------------------
+*/
+
+app.use(
+  "/api",
+  routes
+);
+
+/*
+-------------------------------------------------------
+404
+-------------------------------------------------------
+*/
+
+app.use(notFound);
+
+/*
+-------------------------------------------------------
+ERROR HANDLER
+-------------------------------------------------------
+*/
+
+app.use(errorHandler);
+
+export default app;
+
+============================ END ============================
+
+
+============================================================
+FILE: .\server.js
+============================================================
+
+import http from "http";
+
+import app from "./app.js";
+
+import env from "./config/env.js";
+import connectDatabase from "./config/database.js";
+import initializeSocket from "./config/socket.js";
+
+import deploymentBootstrap from "./modules/deployments/deployment.bootstrap.js";
+
+import registerSockets from "./sockets/index.js";
+import registerBackups from "./modules/backups/index.js";
+
+import monitoringJob from "./modules/monitoring/jobs/monitoring.job.js";
+
+import { logger } from "./utils/logger.js";
+
+const startServer = async () => {
+  try {
+    /*
+    -------------------------------------------------------
+    DATABASE
+    -------------------------------------------------------
+    */
+
+    await connectDatabase();
+
+    /*
+    -------------------------------------------------------
+    HTTP SERVER
+    -------------------------------------------------------
+    */
+
+    const server = http.createServer(app);
+
+    /*
+    -------------------------------------------------------
+    SOCKET.IO
+    -------------------------------------------------------
+    */
+
+    const io = initializeSocket(server);
+
+    /*
+    -------------------------------------------------------
+    SOCKET MODULES
+    -------------------------------------------------------
+    */
+
+    registerSockets(io);
+
+    registerBackups(io);
+
+    /*
+    -------------------------------------------------------
+    BACKGROUND JOBS
+    -------------------------------------------------------
+    */
+
+    monitoringJob.start();
+
+    /*
+    -------------------------------------------------------
+    DEPLOYMENT BOOTSTRAP
+    -------------------------------------------------------
+    */
+
+    await deploymentBootstrap();
+
+    /*
+    -------------------------------------------------------
+    START SERVER
+    -------------------------------------------------------
+    */
+
+    server.listen(env.PORT, () => {
+      logger.success(
+        `🚀 ForgePanel running on http://localhost:${env.PORT}`
+      );
+    });
+  } catch (error) {
+    logger.error(error.message);
+
+    process.exit(1);
+  }
+};
+
+startServer();
+
+============================ END ============================
+
+
+============================================================
+MISSING FILE: .\routes\index.js
+============================================================
+
+
+============================================================
+FILE: .\modules\deployments\index.js
+============================================================
+
+export { default as controller } from "./controllers/deployments.controller.js";
+export { default as service } from "./services/deployments.service.js";
+export { default as repository } from "./repositories/deployments.repository.js";
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\routes\deployments.routes.js
+============================================================
+
+import { Router } from "express";
+
+import deploymentController from "../controllers/deployments.controller.js";
+
+import auth from "../../../middleware/auth.js";
+import validate from "../../../middleware/validate.js";
+
+import {
+  createDeploymentSchema,
+} from "../validators/deployments.validator.js";
+
+const router = Router();
+
+/*
+-------------------------------------------------------
+CREATE DEPLOYMENT
+-------------------------------------------------------
+*/
+
+router.post(
+  "/",
+  auth,
+  validate(createDeploymentSchema),
+  deploymentController.create
+);
+
+
+router.post(
+  "/:id/rollback",
+  auth,
+  deploymentController.rollback
+);
+router.post(
+  "/:id/cancel",
+  auth,
+  deploymentController.cancel
+);
+/*
+-------------------------------------------------------
+GET ALL DEPLOYMENTS
+-------------------------------------------------------
+*/
+
+router.get(
+  "/",
+  auth,
+  deploymentController.getAll
+);
+
+/*
+-------------------------------------------------------
+PROJECT DEPLOYMENTS
+-------------------------------------------------------
+*/
+
+router.get(
+  "/project/:projectId",
+  auth,
+  deploymentController.getByProject
+);
+
+/*
+-------------------------------------------------------
+SERVER DEPLOYMENTS
+-------------------------------------------------------
+*/
+
+router.get(
+  "/server/:serverId",
+  auth,
+  deploymentController.getByServer
+);
+
+/*
+-------------------------------------------------------
+UPDATE DEPLOYMENT STATUS
+-------------------------------------------------------
+*/
+
+router.patch(
+  "/:id/status",
+  auth,
+  deploymentController.updateStatus
+);
+
+/*
+-------------------------------------------------------
+DELETE DEPLOYMENT
+-------------------------------------------------------
+*/
+
+router.delete(
+  "/:id",
+  auth,
+  deploymentController.delete
+);
+
+/*
+-------------------------------------------------------
+GET DEPLOYMENT
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:id",
+  auth,
+  deploymentController.getById
+);
+
+export default router;
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\controllers\deployments.controller.js
+============================================================
+
+import deploymentService from "../services/deployments.service.js";
+import { successResponse } from "../../../utils/response.js";
+
+class DeploymentController {
+  /**
+   * POST /deployments
+   */
+  async create(req, res, next) {
+    try {
+    const deployment = await deploymentService.create(
+  req.validated,
+  req.user
+);
+      return successResponse(
+        res,
+        deployment,
+        "Deployment created successfully.",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+/*
+-------------------------------------------------------
+CANCEL DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async cancel(req, res, next) {
+  try {
+    const deployment =
+      await deploymentService.cancel(
+        req.params.id
+      );
+
+    return successResponse(
+      res,
+      deployment,
+      "Deployment cancelled successfully."
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+
+/*
+-------------------------------------------------------
+ROLLBACK DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async rollback(req, res, next) {
+  try {
+    const deployment =
+      await deploymentService.rollback(
+        req.params.id,
+        req.user
+      );
+
+    return successResponse(
+      res,
+      deployment,
+      "Rollback deployment queued successfully.",
+      201
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+  /**
+   * GET /deployments
+   */
+  async getAll(req, res, next) {
+    try {
+      const deployments =
+        await deploymentService.getAll(req.query);
+
+      return successResponse(
+        res,
+        deployments,
+        "Deployments fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /deployments/:id
+   */
+  async getById(req, res, next) {
+    try {
+      const deployment =
+        await deploymentService.getById(
+          req.params.id
+        );
+
+      return successResponse(
+        res,
+        deployment,
+        "Deployment fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /deployments/project/:projectId
+   */
+  async getByProject(req, res, next) {
+    try {
+      const deployments =
+        await deploymentService.getByProject(
+          req.params.projectId
+        );
+
+      return successResponse(
+        res,
+        deployments,
+        "Project deployments fetched."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /deployments/server/:serverId
+   */
+  async getByServer(req, res, next) {
+    try {
+      const deployments =
+        await deploymentService.getByServer(
+          req.params.serverId
+        );
+
+      return successResponse(
+        res,
+        deployments,
+        "Server deployments fetched."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * PATCH /deployments/:id/status
+   */
+  async updateStatus(req, res, next) {
+    try {
+      const deployment =
+        await deploymentService.updateStatus(
+          req.params.id,
+          req.body.status
+        );
+
+      return successResponse(
+        res,
+        deployment,
+        "Deployment status updated."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * DELETE /deployments/:id
+   */
+  async delete(req, res, next) {
+    try {
+      await deploymentService.delete(
+        req.params.id
+      );
+
+      return successResponse(
+        res,
+        null,
+        "Deployment deleted."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new DeploymentController();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\sockets\deployments.socket.js
+============================================================
+
+import deploymentLogService from "../services/deployment-log.service.js";
+
+import deploymentSocketService from "../services/deployment-socket.service.js";
+
+import deploymentEvents from "./deployments.events.js";
+
+function getDeploymentRoom(
+  deploymentId
+) {
+  return `deployment:${deploymentId}`;
+}
+
+export default function deploymentSocket(
+  io,
+  socket
+) {
+  /*
+  -------------------------------------------------------
+  SUBSCRIBE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  socket.on(
+    "deployment:subscribe",
+    async (
+      payload = {},
+      callback
+    ) => {
+      try {
+        const deploymentId =
+          payload.deploymentId;
+
+        if (!deploymentId) {
+          throw new Error(
+            "Deployment ID is required."
+          );
+        }
+
+        /*
+        -------------------------------------------------------
+        AUTHORIZE
+        -------------------------------------------------------
+        */
+
+        const deployment =
+          await deploymentSocketService.authorize(
+            deploymentId,
+            socket.user
+          );
+
+        const room =
+          getDeploymentRoom(
+            deployment._id.toString()
+          );
+
+        /*
+        -------------------------------------------------------
+        JOIN ROOM FIRST
+        -------------------------------------------------------
+
+        Join before replay.
+
+        New live logs emitted during replay are not lost.
+        Frontend deduplicates using sequence.
+        -------------------------------------------------------
+        */
+
+        await socket.join(
+          room
+        );
+
+        /*
+        -------------------------------------------------------
+        HISTORICAL LOG REPLAY
+        -------------------------------------------------------
+        */
+
+        const logs =
+          await deploymentLogService
+            .getByDeployment(
+              deployment._id,
+              {
+                afterSequence:
+                  payload.afterSequence ||
+                  0,
+
+                limit:
+                  payload.limit ||
+                  1000,
+              }
+            );
+
+        socket.emit(
+          "deployment:history",
+          {
+            deploymentId:
+              deployment._id,
+
+            logs,
+
+            status:
+              deployment.status,
+
+            healthStatus:
+              deployment.healthStatus,
+
+            isCurrent:
+              deployment.isCurrent,
+
+            recoveryAttempted:
+              deployment.recoveryAttempted,
+
+            recoverySuccessful:
+              deployment.recoverySuccessful,
+
+            recoveryErrorMessage:
+              deployment.recoveryErrorMessage,
+          }
+        );
+
+        callback?.({
+          success:
+            true,
+
+          deploymentId:
+            deployment._id,
+
+          room,
+
+          logs:
+            logs.length,
+        });
+      } catch (error) {
+        callback?.({
+          success:
+            false,
+
+          message:
+            error.message,
+        });
+
+        socket.emit(
+          "deployment:error",
+          {
+            message:
+              error.message,
+          }
+        );
+      }
+    }
+  );
+
+  /*
+  -------------------------------------------------------
+  UNSUBSCRIBE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  socket.on(
+    "deployment:unsubscribe",
+    async (
+      payload = {},
+      callback
+    ) => {
+      try {
+        const deploymentId =
+          payload.deploymentId;
+
+        if (!deploymentId) {
+          throw new Error(
+            "Deployment ID is required."
+          );
+        }
+
+        const room =
+          getDeploymentRoom(
+            deploymentId
+          );
+
+        await socket.leave(
+          room
+        );
+
+        callback?.({
+          success:
+            true,
+
+          deploymentId,
+        });
+      } catch (error) {
+        callback?.({
+          success:
+            false,
+
+          message:
+            error.message,
+        });
+      }
+    }
+  );
+}
+
+/*
+-------------------------------------------------------
+REGISTER DEPLOYMENT EVENT BRIDGE
+-------------------------------------------------------
+*/
+
+export function registerDeploymentEventBridge(
+  io
+) {
+  /*
+  -------------------------------------------------------
+  LIVE LOG
+  -------------------------------------------------------
+  */
+
+  deploymentEvents.on(
+    "deployment:log",
+    (log) => {
+      const deploymentId =
+        log.deployment?.toString();
+
+      if (!deploymentId) {
+        return;
+      }
+
+      io
+        .to(
+          getDeploymentRoom(
+            deploymentId
+          )
+        )
+        .emit(
+          "deployment:log",
+          log
+        );
+    }
+  );
+
+  /*
+  -------------------------------------------------------
+  STATUS
+  -------------------------------------------------------
+  */
+
+  deploymentEvents.on(
+    "deployment:status",
+    (data) => {
+      const deploymentId =
+        data.deploymentId?.toString();
+
+      if (!deploymentId) {
+        return;
+      }
+
+      io
+        .to(
+          getDeploymentRoom(
+            deploymentId
+          )
+        )
+        .emit(
+          "deployment:status",
+          data
+        );
+    }
+  );
+}
+
+============================ END ============================
+
+
+============================================================
+FILE: .\config\socket.js
+============================================================
+
+import { Server } from "socket.io";
+
+import terminalSocket from "../modules/terminal/sockets/terminal.socket.js";
+import monitoringSocket from "../modules/monitoring/sockets/monitoring.socket.js";
+import filesystemSocket from "../modules/filesystem/sockets/filesystem.socket.js";
+import deploymentSocket from "../modules/deployments/sockets/deployments.socket.js";
+import backupsSocket from "../modules/backups/sockets/backups.socket.js";
+
+export default function initializeSocket(server) {
+  const io = new Server(server, {
+    cors: {
+      origin: "*",
+      credentials: true,
+    },
+  });
+
+  terminalSocket(io);
+  monitoringSocket(io);
+  filesystemSocket(io);
+  deploymentsSocket(io);
+  backupsSocket(io);
+
+  return io;
+}
+
+============================ END ============================
+
+
+============================================================
+DEPLOYMENT REGISTRATION REFERENCES
+============================================================
+
+H:\forgepanel\backend\index.js:6:import deploymentRoutes from "../modules/deployments/routes/deployments.routes.js";
+H:\forgepanel\backend\index.js:48:"/deployments",
+H:\forgepanel\backend\index.js:49:deploymentRoutes
+H:\forgepanel\backend\server.js:7:import initializeSocket from "./config/socket.js";
+H:\forgepanel\backend\server.js:9:import deploymentBootstrap from "./modules/deployments/deployment.bootstrap.js";
+H:\forgepanel\backend\server.js:42:const io = initializeSocket(server);
+H:\forgepanel\backend\config\socket.js:6:import deploymentSocket from "../modules/deployments/sockets/deployments.socket.js";
+H:\forgepanel\backend\config\socket.js:9:export default function initializeSocket(server) {
+H:\forgepanel\backend\config\socket.js:20:deploymentsSocket(io);
+H:\forgepanel\backend\modules\deployments\index.js:1:export { default as controller } from "./controllers/deployments.controller.js";
+H:\forgepanel\backend\modules\deployments\index.js:2:export { default as service } from "./services/deployments.service.js";
+H:\forgepanel\backend\modules\deployments\index.js:3:export { default as repository } from "./repositories/deployments.repository.js";
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:1:import deploymentService from "../services/deployments.service.js";
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:6:* POST /deployments
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:73:* GET /deployments
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:91:* GET /deployments/:id
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:111:* GET /deployments/project/:projectId
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:131:* GET /deployments/server/:serverId
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:151:* PATCH /deployments/:id/status
+H:\forgepanel\backend\modules\deployments\controllers\deployments.controller.js:172:* DELETE /deployments/:id
+H:\forgepanel\backend\modules\deployments\queue\deployment.worker.js:3:import deploymentRepository from "../repositories/deployments.repository.js";
+H:\forgepanel\backend\modules\deployments\queue\deployment.worker.js:5:import deploymentEvents from "../events/deployments.events.js";
+H:\forgepanel\backend\modules\deployments\queue\rollback.worker.js:3:import deploymentRepository from "../repositories/deployments.repository.js";
+H:\forgepanel\backend\modules\deployments\queue\rollback.worker.js:5:import deploymentEvents from "../events/deployments.events.js";
+H:\forgepanel\backend\modules\deployments\repositories\deployments.repository.js:4:import DEPLOYMENT_CONSTANTS from "../constants/deployments.constants.js";
+H:\forgepanel\backend\modules\deployments\routes\deployments.routes.js:3:import deploymentController from "../controllers/deployments.controller.js";
+H:\forgepanel\backend\modules\deployments\routes\deployments.routes.js:10:} from "../validators/deployments.validator.js";
+H:\forgepanel\backend\modules\deployments\services\deployment-log.service.js:3:import deploymentEvents from "../events/deployments.events.js";
+H:\forgepanel\backend\modules\deployments\services\deployment-reconcilation.service.js:1:import deploymentRepository from "../repositories/deployments.repository.js";
+H:\forgepanel\backend\modules\deployments\services\deployment-socket.service.js:1:import deploymentRepository from "../repositories/deployments.repository.js";
+H:\forgepanel\backend\modules\deployments\services\deployment-socket.service.js:5:class DeploymentSocketService {
+H:\forgepanel\backend\modules\deployments\services\deployment-socket.service.js:65:export default new DeploymentSocketService();
+H:\forgepanel\backend\modules\deployments\services\deployments.service.js:1:import deploymentRepository from "../repositories/deployments.repository.js";
+H:\forgepanel\backend\modules\deployments\sockets\deployments.socket.js:3:import deploymentSocketService from "../services/deployment-socket.service.js";
+H:\forgepanel\backend\modules\deployments\sockets\deployments.socket.js:5:import deploymentEvents from "./deployments.events.js";
+H:\forgepanel\backend\modules\deployments\sockets\deployments.socket.js:13:export default function deploymentSocket(
+H:\forgepanel\backend\modules\deployments\sockets\deployments.socket.js:46:await deploymentSocketService.authorize(
+H:\forgepanel\backend\modules\webhooks\services\webhooks.service.js:3:import deploymentService from "../../deployments/services/deployments.service.js";

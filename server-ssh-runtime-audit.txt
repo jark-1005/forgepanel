@@ -1,0 +1,1748 @@
+
+
+============================================================
+FILE: .\models\Server.js
+============================================================
+
+import mongoose from "mongoose";
+
+const serverSchema = new mongoose.Schema(
+  {
+    /* -------------------------------------------------------
+     * BASIC INFORMATION
+     * ----------------------------------------------------- */
+
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      unique: true,
+      maxlength: 100,
+    },
+
+    description: {
+      type: String,
+      default: "",
+    },
+
+   hostname: {
+  type: String,
+  required: true,
+  trim: true,
+  lowercase: true,
+},
+
+    ipAddress: {
+      type: String,
+      required: true,
+      unique: true,
+
+      trim:true,
+    },
+
+    sshPort: {
+      type: Number,
+      default: 22,
+      min: 1,
+      max: 65535,
+    },
+
+    /* -------------------------------------------------------
+     * OPERATING SYSTEM
+     * ----------------------------------------------------- */
+
+    operatingSystem: {
+      type: String,
+      default: "Ubuntu",
+    },
+
+    osVersion: {
+      type: String,
+      default: "",
+    },
+
+    architecture: {
+      type: String,
+      enum: ["x64", "arm64", "arm", "unknown"],
+      default: "x64",
+    },
+
+    kernelVersion: {
+      type: String,
+      default: "",
+    },
+
+    timezone: {
+      type: String,
+      default: "Asia/Kolkata",
+    },
+
+    /* -------------------------------------------------------
+     * SSH CONNECTION
+     * ----------------------------------------------------- */
+
+    username: {
+      type: String,
+      required: true,
+    },
+
+    authType: {
+      type: String,
+      enum: ["password", "privateKey"],
+      default: "privateKey",
+    },
+
+    sshKey: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "SSHKey",
+      default: null,
+      select: false
+    },
+encryptedPassword: {
+  type: String,
+  default: null,
+  select: false,
+},
+
+encryptedPassphrase: {
+  type: String,
+  default: null,
+  select: false,
+},
+
+
+    /* -------------------------------------------------------
+     * SERVER STATUS
+     * ----------------------------------------------------- */
+
+    status: {
+      type: String,
+      enum: [
+  "never-connected",
+  "connecting",
+  "online",
+  "offline",
+  "maintenance",
+  "error",
+],
+      default: "never-connected",
+  
+    },
+    lastConnectedAt: Date,
+
+lastHealthCheckAt: Date,
+
+lastDeploymentAt: Date,
+latency: {
+    type: Number,
+    default: null
+},
+provider: {
+    type: String,
+    enum: [
+        "Hostinger",
+        "AWS",
+        "Azure",
+        "GCP",
+        "DigitalOcean",
+        "Hetzner",
+        "Vultr",
+        "Local",
+        "Custom"
+    ],
+    default: "Custom"
+},
+region: {
+    type: String,
+    default: ""
+},
+workspace: {
+    type: String,
+    default: "/var/www"
+},
+connectionCount: {
+    type: Number,
+    default: 0
+},
+
+failedConnections: {
+    type: Number,
+    default: 0
+},
+
+    isLocal: {
+      type: Boolean,
+      default: false,
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true,
+    
+    },
+
+    /* -------------------------------------------------------
+     * HARDWARE
+     * ----------------------------------------------------- */
+
+    cpuCores: {
+      type: Number,
+      default: 0,
+    },
+
+    totalMemory: {
+      type: Number,
+      default: 0,
+    },
+
+    totalDisk: {
+      type: Number,
+      default: 0,
+    },
+
+    /* -------------------------------------------------------
+     * PANEL FEATURES
+     * ----------------------------------------------------- */
+
+    dockerInstalled: {
+      type: Boolean,
+      default: false,
+    },
+
+    pm2Installed: {
+      type: Boolean,
+      default: false,
+    },
+
+    nginxInstalled: {
+      type: Boolean,
+      default: false,
+    },
+
+    nodeVersion: {
+      type: String,
+      default: "",
+    },
+
+    npmVersion: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * TAGS
+     * ----------------------------------------------------- */
+
+    tags: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+
+    notes: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * OWNERSHIP
+     * ----------------------------------------------------- */
+
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+     
+    },
+
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+
+    /* -------------------------------------------------------
+     * SOFT DELETE
+     * ----------------------------------------------------- */
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+/* -------------------------------------------------------
+ * INDEXES
+ * ----------------------------------------------------- */
+
+serverSchema.index({ name: 1 });
+
+serverSchema.index({ ipAddress: 1 });
+
+serverSchema.index({ status: 1 });
+
+
+serverSchema.index({
+  isDeleted: 1,
+  isActive: 1,
+  status: 1,
+  createdAt: -1,
+});
+serverSchema.index({ createdBy: 1 });
+/* -------------------------------------------------------
+ * VIRTUALS
+ * ----------------------------------------------------- */
+
+serverSchema.virtual("projects", {
+  ref: "Project",
+  localField: "_id",
+  foreignField: "server",
+});
+
+serverSchema.virtual("monitoring", {
+  ref: "Monitoring",
+  localField: "_id",
+  foreignField: "server",
+});
+
+serverSchema.virtual("activities", {
+  ref: "Activity",
+  localField: "_id",
+  foreignField: "entityId",
+});
+
+/* -------------------------------------------------------
+ * MIDDLEWARE
+ * ----------------------------------------------------- */
+
+serverSchema.pre("save", function (next) {
+  this.hostname = this.hostname.trim();
+
+  if (this.name) {
+    this.name = this.name.trim();
+  }
+
+  next();
+});
+
+/* -------------------------------------------------------
+ * JSON
+ * ----------------------------------------------------- */
+
+serverSchema.set("toJSON", {
+  virtuals: true,
+});
+
+export default mongoose.model("Server", serverSchema);
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\servers\routes\server.routes.js
+============================================================
+
+import { Router } from "express";
+
+import serverController from "../controllers/server.controller.js";
+
+import authMiddleware from "../../../middleware/auth.js";
+import validate from "../../../middleware/validate.js";
+
+import {
+  createServerSchema,
+  updateServerSchema,
+  testConnectionSchema,
+} from "../validators/server.validator.js";
+const router = Router();
+
+/*
+|--------------------------------------------------------------------------
+| Server Routes
+|--------------------------------------------------------------------------
+*/
+
+router.post(
+  "/",
+  authMiddleware,
+  validate(createServerSchema),
+  serverController.create
+);
+
+router.get(
+  "/",
+  authMiddleware,
+  serverController.getAll
+);
+
+router.get(
+  "/:id",
+  authMiddleware,
+  serverController.getById
+);
+
+router.put(
+  "/:id",
+  authMiddleware,
+  validate(updateServerSchema),
+  serverController.update
+);
+router.delete(
+  "/:id",
+  authMiddleware,
+  serverController.delete
+);
+router.post(
+  "/:id/test",
+  authMiddleware,
+  validate(testConnectionSchema),
+  serverController.testConnection
+);
+
+router.patch(
+  "/:id/status",
+  authMiddleware,
+  serverController.updateStatus
+);
+
+export default router;
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\servers\validators\server.validator.js
+============================================================
+
+import Joi from "joi";
+
+export const createServerSchema = Joi.object({
+  name: Joi.string()
+    .trim()
+    .max(100)
+    .required(),
+
+  description: Joi.string()
+    .allow("")
+    .default(""),
+
+  hostname: Joi.string()
+    .trim()
+    .required(),
+
+  ipAddress: Joi.string()
+    .ip({
+      version: ["ipv4", "ipv6"],
+    })
+    .required(),
+
+  sshPort: Joi.number()
+    .integer()
+    .min(1)
+    .max(65535)
+    .default(22),
+
+  username: Joi.string()
+    .trim()
+    .required(),
+
+  authType: Joi.string()
+    .valid("password", "privateKey")
+    .default("privateKey"),
+
+  encryptedPassword: Joi.string()
+    .allow(null, ""),
+
+  sshKey: Joi.string()
+    .hex()
+    .length(24)
+    .allow(null),
+
+  encryptedPassphrase: Joi.string()
+    .allow(null, ""),
+
+  operatingSystem: Joi.string()
+    .default("Ubuntu"),
+
+  timezone: Joi.string()
+    .default("Asia/Kolkata"),
+
+  workspace: Joi.string()
+    .default("/var/www"),
+
+  provider: Joi.string().valid(
+    "Hostinger",
+    "AWS",
+    "Azure",
+    "GCP",
+    "DigitalOcean",
+    "Hetzner",
+    "Vultr",
+    "Local",
+    "Custom"
+  ).default("Custom"),
+
+  region: Joi.string()
+    .allow(""),
+
+  notes: Joi.string()
+    .allow(""),
+
+  tags: Joi.array()
+    .items(Joi.string().trim())
+    .default([]),
+
+  isLocal: Joi.boolean()
+    .default(false),
+});
+
+export const updateServerSchema =
+  createServerSchema.fork(
+    [
+      "name",
+      "hostname",
+      "ipAddress",
+      "username",
+    ],
+    (schema) => schema.optional()
+  );
+
+export const testConnectionSchema =
+  Joi.object({
+    id: Joi.string()
+      .hex()
+      .length(24)
+      .required(),
+  });
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\servers\controllers\server.controller.js
+============================================================
+
+import serverService from "../services/server.service.js";
+import { successResponse } from "../../../utils/response.js";
+
+class ServerController {
+  /**
+   * POST /servers
+   */
+  async create(req, res, next) {
+    try {
+      // FIX: `server` was never assigned — the call result was
+      // discarded and successResponse() referenced an undefined
+      // variable, throwing a ReferenceError on every request.
+      const server = await serverService.create(
+        req.validated,
+        req.user
+      );
+
+      return successResponse(
+        res,
+        server,
+        "Server created successfully.",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /servers
+   */
+  async getAll(req, res, next) {
+    try {
+      const servers = await serverService.getAll(
+        req.query
+      );
+
+      return successResponse(
+        res,
+        servers,
+        "Servers fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /servers/:id
+   */
+  async getById(req, res, next) {
+    try {
+      const server =
+        await serverService.getById(req.params.id);
+
+      return successResponse(
+        res,
+        server,
+        "Server fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * PUT /servers/:id
+   */
+  async update(req, res, next) {
+    try {
+      const server =
+        await serverService.update(
+          req.params.id,
+          req.validated,
+          req.user
+        );
+
+      return successResponse(
+        res,
+        server,
+        "Server updated successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * DELETE /servers/:id
+   */
+  async delete(req, res, next) {
+    try {
+      await serverService.delete(req.params.id);
+
+      return successResponse(
+        res,
+        null,
+        "Server deleted successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * POST /servers/:id/test
+   */
+  async testConnection(req, res, next) {
+    try {
+      const result =
+        await serverService.testConnection(
+          req.params.id
+        );
+
+      return successResponse(
+        res,
+        result,
+        "SSH connection test completed."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * PATCH /servers/:id/status
+   */
+  async updateStatus(req, res, next) {
+    try {
+      const server =
+        await serverService.updateStatus(
+          req.params.id,
+          req.body.status
+        );
+
+      return successResponse(
+        res,
+        server,
+        "Server status updated."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new ServerController();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\servers\services\server.service.js
+============================================================
+
+import serverRepository from "../repositories/server.repository.js";
+import sshKeyRepository from "../../ssh-keys/repositories/ssh-key.repository.js";
+
+import sshManager from "../../../integrations/ssh/ssh.manager.js";
+
+import {
+  encrypt,
+  decrypt,
+} from "../../../utils/crypto.js";
+
+import AppError from "../../../utils/AppError.js";
+class ServerService {
+  /**
+   * Create Server
+   */
+  async create(data, currentUser) {
+    const existsByName = await serverRepository.findByName(data.name);
+
+    if (existsByName) {
+      throw new AppError("Server name already exists.", 409);
+    }
+
+    const existsByIp = await serverRepository.findByIp(data.ipAddress);
+
+    if (existsByIp) {
+      throw new AppError("IP address already exists.", 409);
+    }
+
+if (
+  typeof data.encryptedPassword === "string" &&
+  data.encryptedPassword.trim() !== ""
+) {
+  data.encryptedPassword = encrypt(
+    data.encryptedPassword
+  );
+}
+
+if (
+  typeof data.encryptedPassphrase === "string" &&
+  data.encryptedPassphrase.trim() !== ""
+) {
+  data.encryptedPassphrase = encrypt(
+    data.encryptedPassphrase
+  );
+}
+  
+
+    data.createdBy = currentUser._id;
+
+    return serverRepository.create(data);
+  }
+
+  /**
+   * Get All Servers
+   */
+  async getAll(filter = {}) {
+    return serverRepository.findAll(filter);
+  }
+
+  /**
+   * Get One Server
+   */
+  async getById(id) {
+    const server = await serverRepository.findById(id);
+
+    if (!server) {
+      throw new AppError("Server not found.", 404);
+    }
+
+    return server;
+  }
+
+  /**
+   * Update Server
+   */
+  async update(id, data, currentUser) {
+    const server = await this.getById(id);
+
+    if (
+  typeof data.encryptedPassword === "string" &&
+  data.encryptedPassword.trim() !== ""
+) {
+      data.encryptedPassword = encrypt(
+        data.encryptedPassword
+      );
+    }
+
+   if (
+  typeof data.encryptedPassphrase === "string" &&
+  data.encryptedPassphrase.trim() !== ""
+) {
+      data.encryptedPassphrase = encrypt(
+        data.encryptedPassphrase
+      );
+    }
+
+    data.updatedBy = currentUser._id;
+
+    return serverRepository.update(server._id, data);
+  }
+
+  /**
+   * Delete Server
+   */
+  async delete(id) {
+    await this.getById(id);
+
+    return serverRepository.softDelete(id);
+  }
+
+/**
+ * Test SSH Connection
+ */
+async testConnection(id) {
+  const server = await this.getById(id);
+
+  const result =
+    await sshManager.testConnection(
+      server
+    );
+
+  await serverRepository.updateStatus(
+    id,
+    result.success
+      ? "online"
+      : "error"
+  );
+
+  return result;
+}
+  /**
+   * Update Server Status
+   */
+  async updateStatus(id, status) {
+    return serverRepository.updateStatus(id, status);
+  }
+}
+
+export default new ServerService();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\servers\repositories\server.repository.js
+============================================================
+
+import Server from "../../../models/Server.js";
+
+class ServerRepository {
+  /**
+   * Create
+   */
+  async create(data) {
+    return Server.create(data);
+  }
+
+  /**
+   * Find by ID
+   */
+  async findById(id) {
+    return Server.findOne({
+      _id: id,
+      isDeleted: false,
+    });
+  }
+
+  /**
+   * Find by IP
+   */
+  async findByIp(ipAddress) {
+    return Server.findOne({
+      ipAddress,
+      isDeleted: false,
+    });
+  }
+
+  /**
+   * Find by Name
+   */
+  async findByName(name) {
+    return Server.findOne({
+      name,
+      isDeleted: false,
+    });
+  }
+
+  /**
+   * Get All Servers
+   */
+  async findAll(filter = {}) {
+    return Server.find({
+      isDeleted: false,
+      ...filter,
+    }).sort({
+      createdAt: -1,
+    });
+  }
+
+  /**
+   * Update
+   */
+  async update(id, data) {
+    return Server.findOneAndUpdate(
+      {
+        _id: id,
+        isDeleted: false,
+      },
+      data,
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+  }
+
+  /**
+   * Soft Delete
+   */
+  async softDelete(id) {
+    return Server.findByIdAndUpdate(
+      id,
+      {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+      {
+        new: true,
+      }
+    );
+  }
+
+  /**
+   * Hard Delete
+   */
+  async delete(id) {
+    return Server.findByIdAndDelete(id);
+  }
+
+  /**
+   * Count
+   */
+  async count(filter = {}) {
+    return Server.countDocuments({
+      isDeleted: false,
+      ...filter,
+    });
+  }
+
+  /**
+   * Exists
+   */
+  async exists(id) {
+    return Server.exists({
+      _id: id,
+      isDeleted: false,
+    });
+  }
+
+  /**
+   * Update Status
+   */
+  async updateStatus(id, status) {
+    return Server.findByIdAndUpdate(
+      id,
+      {
+        status,
+      },
+      {
+        new: true,
+      }
+    );
+  }
+
+  /**
+   * Update Health
+   */
+  async updateHealth(id, data) {
+    return Server.findByIdAndUpdate(
+      id,
+      data,
+      {
+        new: true,
+      }
+    );
+  }
+}
+
+export default new ServerRepository();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\integrations\ssh\ssh.manager.js
+============================================================
+
+import sshPool from "./ssh.pool.js";
+
+class SSHManager {
+  /*
+  -------------------------------------------------------
+  TEST CONNECTION
+  -------------------------------------------------------
+  */
+
+  async testConnection(server) {
+    let client = null;
+
+    try {
+      client = await sshPool.get(server);
+
+      const result = await client.exec(
+        "echo ForgePanel Connected"
+      );
+
+      return {
+        success: result.success,
+
+        message: result.success
+          ? "SSH connection successful."
+          : "SSH connection test failed.",
+
+        output: result.stdout,
+
+        error: result.stderr,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: error.message,
+      };
+    } finally {
+      if (client) {
+        sshPool.release(server._id);
+      }
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE COMMAND
+  -------------------------------------------------------
+  */
+
+  async execute(server, command) {
+    const client =
+      await sshPool.get(server);
+
+    try {
+      return await client.exec(command);
+    } finally {
+      sshPool.release(server._id);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE MULTIPLE COMMANDS
+  -------------------------------------------------------
+  */
+
+  async executeMany(server, commands) {
+    const client =
+      await sshPool.get(server);
+
+    try {
+      return await client.execMany(
+        commands
+      );
+    } finally {
+      sshPool.release(server._id);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE STREAM
+  -------------------------------------------------------
+  */
+
+  async executeStream(
+    server,
+    command,
+    handlers = {}
+  ) {
+    const client =
+      await sshPool.get(server);
+
+    try {
+      return await client.execStream(
+        command,
+        handlers
+      );
+    } finally {
+      sshPool.release(server._id);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  UPLOAD
+  -------------------------------------------------------
+  */
+
+  async upload(
+    server,
+    localPath,
+    remotePath,
+    onProgress = () => {}
+  ) {
+    const client =
+      await sshPool.get(server);
+
+    try {
+      return await client.upload(
+        localPath,
+        remotePath,
+        onProgress
+      );
+    } finally {
+      sshPool.release(server._id);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  DOWNLOAD
+  -------------------------------------------------------
+  */
+
+  async download(
+    server,
+    remotePath,
+    localPath,
+    onProgress = () => {}
+  ) {
+    const client =
+      await sshPool.get(server);
+
+    try {
+      return await client.download(
+        remotePath,
+        localPath,
+        onProgress
+      );
+    } finally {
+      sshPool.release(server._id);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  INTERACTIVE SHELL
+  -------------------------------------------------------
+  */
+
+  async shell(server, options = {}) {
+    const client =
+      await sshPool.get(server);
+
+    try {
+      const stream =
+        await client.shell(options);
+
+      let released = false;
+
+      const release = () => {
+        if (released) {
+          return;
+        }
+
+        released = true;
+
+        sshPool.release(server._id);
+      };
+
+      stream.once("close", release);
+      stream.once("end", release);
+      stream.once("error", release);
+
+      return stream;
+    } catch (error) {
+      sshPool.release(server._id);
+
+      throw error;
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  DISCONNECT
+  -------------------------------------------------------
+  */
+
+  disconnect(serverId) {
+    return sshPool.disconnect(
+      serverId
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  DISCONNECT ALL
+  -------------------------------------------------------
+  */
+
+  disconnectAll() {
+    return sshPool.disconnectAll();
+  }
+
+  /*
+  -------------------------------------------------------
+  POOL STATS
+  -------------------------------------------------------
+  */
+
+  getPoolStats() {
+    return sshPool.getStats();
+  }
+}
+
+export default new SSHManager();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\integrations\ssh\ssh.pool.js
+============================================================
+
+import { createHash } from "crypto";
+
+import SSHClient from "./ssh.client.js";
+import SSH_CONSTANTS from "./ssh.constants.js";
+import sshHealth from "./ssh.health.js";
+
+import {
+  resolveSSHCredentials,
+} from "./ssh.credentials.js";
+
+class SSHPool {
+  constructor() {
+    this.connections = new Map();
+    this.pendingConnections = new Map();
+
+   this.cleanupInterval = setInterval(() => {
+  this.cleanupIdleConnections();
+}, SSH_CONSTANTS.CLEANUP_INTERVAL);
+
+    this.registerShutdownHooks();
+  }
+
+  /*
+  -------------------------------------------------------
+  CONNECTION SIGNATURE
+  -------------------------------------------------------
+  */
+
+  generateCredentialSignature(server) {
+    const credentialData = JSON.stringify({
+      host: server.ipAddress,
+      port:
+        server.sshPort ||
+        SSH_CONSTANTS.DEFAULT_PORT,
+      username: server.username,
+      authType: server.authType,
+      password: server.password || null,
+      privateKey: server.privateKey || null,
+      passphrase: server.passphrase || null,
+    });
+
+    return createHash("sha256")
+      .update(credentialData)
+      .digest("hex");
+  }
+
+  /*
+  -------------------------------------------------------
+  GET CONNECTION
+  -------------------------------------------------------
+  */
+
+  async get(server) {
+    const key = server._id.toString();
+
+    const resolvedServer =
+      await resolveSSHCredentials(server);
+
+    const credentialSignature =
+      this.generateCredentialSignature(
+        resolvedServer
+      );
+
+    /*
+    -------------------------------------------------------
+    EXISTING CONNECTION
+    -------------------------------------------------------
+    */
+
+    if (this.connections.has(key)) {
+      const connection =
+        this.connections.get(key);
+
+      /*
+       * Credentials changed.
+       * Destroy stale SSH connection.
+       */
+      if (
+        connection.credentialSignature !==
+        credentialSignature
+      ) {
+        this.disconnect(key);
+      } else {
+        const healthy =
+          await sshHealth.check(connection);
+
+        if (healthy) {
+          connection.lastUsed = Date.now();
+          connection.uses++;
+
+          return connection.client;
+        }
+
+        this.disconnect(key);
+      }
+    }
+
+    /*
+    -------------------------------------------------------
+    PREVENT DUPLICATE CONNECTIONS
+    -------------------------------------------------------
+    */
+
+    if (this.pendingConnections.has(key)) {
+      return this.pendingConnections.get(key);
+    }
+
+    /*
+    -------------------------------------------------------
+    POOL LIMIT
+    -------------------------------------------------------
+    */
+
+    if (
+      this.connections.size >=
+      SSH_CONSTANTS.MAX_CONNECTIONS
+    ) {
+      this.removeOldestConnection();
+    }
+
+    const promise = this.createConnection(
+      resolvedServer,
+      credentialSignature
+    );
+
+    this.pendingConnections.set(
+      key,
+      promise
+    );
+
+    try {
+      return await promise;
+    } finally {
+      this.pendingConnections.delete(key);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CREATE CONNECTION
+  -------------------------------------------------------
+  */
+
+  async createConnection(
+    resolvedServer,
+    credentialSignature
+  ) {
+    const key =
+      resolvedServer._id.toString();
+
+    const client = new SSHClient(
+      resolvedServer
+    );
+
+    await client.connect();
+
+    this.connections.set(key, {
+      client,
+      credentialSignature,
+      createdAt: Date.now(),
+      lastUsed: Date.now(),
+      uses: 1,
+    });
+
+    return client;
+  }
+
+  /*
+  -------------------------------------------------------
+  RELEASE CONNECTION
+  -------------------------------------------------------
+  */
+
+  release(serverId) {
+    const key = serverId.toString();
+
+    const connection =
+      this.connections.get(key);
+
+    if (!connection) {
+      return;
+    }
+
+    connection.lastUsed = Date.now();
+  }
+
+  /*
+  -------------------------------------------------------
+  DISCONNECT
+  -------------------------------------------------------
+  */
+
+  disconnect(serverId) {
+    const key = serverId.toString();
+
+    const connection =
+      this.connections.get(key);
+
+    if (!connection) {
+      return false;
+    }
+
+    try {
+      connection.client.disconnect();
+    } catch {
+      // Connection may already be closed.
+    }
+
+    this.connections.delete(key);
+
+    return true;
+  }
+
+  /*
+  -------------------------------------------------------
+  DISCONNECT ALL
+  -------------------------------------------------------
+  */
+
+  disconnectAll() {
+    for (
+      const [key, connection]
+      of this.connections
+    ) {
+      try {
+        connection.client.disconnect();
+      } catch {
+        // Connection may already be closed.
+      }
+
+      this.connections.delete(key);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CLEANUP IDLE CONNECTIONS
+  -------------------------------------------------------
+  */
+
+  cleanupIdleConnections() {
+    const now = Date.now();
+
+    for (
+      const [key, connection]
+      of this.connections
+    ) {
+      if (
+        now - connection.lastUsed >
+        SSH_CONSTANTS.IDLE_TIMEOUT
+      ) {
+        this.disconnect(key);
+      }
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  REMOVE OLDEST CONNECTION
+  -------------------------------------------------------
+  */
+
+  removeOldestConnection() {
+    let oldestKey = null;
+    let oldestTime = Infinity;
+
+    for (
+      const [key, connection]
+      of this.connections
+    ) {
+      if (
+        connection.lastUsed < oldestTime
+      ) {
+        oldestTime =
+          connection.lastUsed;
+
+        oldestKey = key;
+      }
+    }
+
+    if (oldestKey) {
+      this.disconnect(oldestKey);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  POOL STATS
+  -------------------------------------------------------
+  */
+
+  getStats() {
+    return {
+      activeConnections:
+        this.connections.size,
+
+      pendingConnections:
+        this.pendingConnections.size,
+
+      maxConnections:
+        SSH_CONSTANTS.MAX_CONNECTIONS,
+
+      connections: [
+        ...this.connections.entries(),
+      ].map(
+        ([id, connection]) => ({
+          serverId: id,
+
+          createdAt: new Date(
+            connection.createdAt
+          ),
+
+          lastUsed: new Date(
+            connection.lastUsed
+          ),
+
+          uses: connection.uses,
+        })
+      ),
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  SHUTDOWN
+  -------------------------------------------------------
+  */
+
+  registerShutdownHooks() {
+    const shutdown = () => {
+      console.log(
+        "Closing SSH connections..."
+      );
+
+      clearInterval(
+        this.cleanupInterval
+      );
+
+      this.disconnectAll();
+
+      process.exit(0);
+    };
+
+    process.once(
+      "SIGINT",
+      shutdown
+    );
+
+    process.once(
+      "SIGTERM",
+      shutdown
+    );
+
+    process.once(
+      "beforeExit",
+      () => {
+        clearInterval(
+          this.cleanupInterval
+        );
+
+        this.disconnectAll();
+      }
+    );
+  }
+}
+
+export default new SSHPool();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\integrations\ssh\ssh.client.js
+============================================================
+
+import { Client } from "ssh2";
+
+import { buildSSHConfig } from "./ssh.utils.js";
+import SSHExecutor from "./ssh.executor.js";
+import SSHShell from "./ssh.shell.js";
+import SSHSFTP from "./ssh.sftp.js";
+import SSHHealth from "./ssh.health.js";
+import SSHMetrics from "./ssh.metrics.js";
+
+class SSHClient {
+  constructor(server) {
+    this.server = server;
+
+    this.client = new Client();
+
+    this.connected = false;
+
+    this.executor = null;
+    this.shellService = null;
+    this.sftpService = null;
+  }
+
+  async connect() {
+    return new Promise((resolve, reject) => {
+      this.client
+        .on("ready", () => {
+          this.connected = true;
+
+          this.executor = new SSHExecutor(this.client);
+          this.shellService = new SSHShell(this.client);
+
+          // FIX: SFTPService needs an actual SFTP session
+          // (from client.sftp()), not the raw ssh2 Client.
+          // The raw client doesn't have .fastPut/.readdir/etc,
+          // so upload()/download()/list() were throwing before.
+          this.client.sftp((err, sftp) => {
+            if (err) {
+              return reject(err);
+            }
+
+            this.sftpService = new SSHSFTP(sftp);
+
+            resolve(this);
+          });
+        })
+
+        .on("close", () => {
+          this.connected = false;
+        })
+
+        .on("error", reject)
+
+        .connect(buildSSHConfig(this.server));
+    });
+  }
+
+  async exec(command) {
+    return this.executor.execute(command);
+  }
+
+  async execMany(commands) {
+    return this.executor.executeMany(commands);
+  }
+
+  async shell() {
+    return this.shellService.open();
+  }
+
+  async execStream(command, handlers) {
+    return this.executor.executeStream(
+      command,
+      handlers
+    );
+  }
+async openStream(command, handlers) {
+  return this.executor.openStream(
+    command,
+    handlers
+  );
+}
+async upload(
+  local,
+  remote,
+  onProgress = () => {}
+) {
+  this.ensureConnected();
+
+  return this.sftpService.upload(
+    local,
+    remote,
+    onProgress
+  );
+}
+
+async download(
+  remote,
+  local,
+  onProgress = () => {}
+) {
+  this.ensureConnected();
+
+  return this.sftpService.download(
+    remote,
+    local,
+    onProgress
+  );
+}
+  async health() {
+    // FIX: pass a wrapper object ({ client: this }) so ssh.health.js's
+    // `connection.client.getClient()` call resolves correctly.
+    // Previously this passed the raw ssh2 Client directly, which has
+    // no .getClient() method and threw.
+    return SSHHealth.check({ client: this });
+  }
+
+  async metrics() {
+    return SSHMetrics.collect(this.client);
+  }
+
+  // FIX: added so ssh.health.js and ssh.pool.js can retrieve the
+  // underlying ssh2 Client through a stable interface instead of
+  // reaching into a `.client` property that didn't previously exist
+  // on this class in the way callers expected.
+  getClient() {
+    return this.client;
+  }
+
+  disconnect() {
+  if (!this.client) {
+    return;
+  }
+
+  try {
+    if (this.sftpService) {
+      this.sftpService.close();
+    }
+
+    this.client.end();
+  } finally {
+    this.connected = false;
+
+    this.executor = null;
+    this.shellService = null;
+    this.sftpService = null;
+  }
+}
+}
+
+export default SSHClient;
+
+============================ END ============================
+

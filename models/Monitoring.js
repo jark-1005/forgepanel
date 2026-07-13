@@ -10,24 +10,57 @@ const monitoringSchema = new mongoose.Schema(
     },
 
     cpu: Number,
+cpuCores: Number,
 
+cpuTemperature: Number,
     memory: Number,
+memoryUsed: Number,
 
+memoryTotal: Number,
     disk: Number,
+diskUsed: Number,
+loadAverage: {
+    type: [Number],
+    default: [],
+},
+diskTotal: Number,
+    swapUsed: Number,
 
-    swap: Number,
+swapTotal: Number,
 
     networkIn: Number,
 
     networkOut: Number,
+pm2Processes: {
+    type: Number,
+    default: 0,
+},
+dockerContainers: {
+    type: Number,
+    default: 0,
+},
+status: {
+    type: String,
+    enum: [
+        "healthy",
+        "warning",
+        "critical"
+    ],
+    default: "healthy",
+},
 
     uptime: Number,
   },
   {
     timestamps: true,
   }
+  
 );
 
+monitoringSchema.index({
+    server: 1,
+    createdAt: -1,
+});
 export default mongoose.model(
   "Monitoring",
   monitoringSchema

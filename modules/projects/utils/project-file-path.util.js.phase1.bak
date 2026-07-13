@@ -1,0 +1,137 @@
+import path from "node:path";
+
+import { projectFileConfig } from "../config/project-file.config.js";
+import {
+  PROJECT_FILE_FAILURE_CODES,
+  PROJECT_FILE_MESSAGES,
+  PROJECT_FILE_STATUS_CODES,
+} from "../constants/project-file.constants.js";
+
+const createProjectFilePathError = (
+  message,
+  failureCode,
+  statusCode
+) => {
+  const error = new Error(message);
+
+  error.failureCode = failureCode;
+  error.statusCode = statusCode;
+
+  return error;
+};
+
+const normalizeDeploymentPath = (deploymentPath) => {
+  if (
+    typeof deploymentPath !== "string" ||
+    deploymentPath.trim().length === 0
+  ) {
+    throw createProjectFilePathError(
+      PROJECT_FILE_MESSAGES.INVALID_FILE_PATH,
+      PROJECT_FILE_FAILURE_CODES.INVALID_FILE_PATH,
+      PROJECT_FILE_STATUS_CODES.INVALID_FILE_PATH
+    );
+  }
+
+  if (deploymentPath.includes("\0")) {
+    throw createProjectFilePathError(
+      PROJECT_FILE_MESSAGES.INVALID_FILE_PATH,
+      PROJECT_FILE_FAILURE_CODES.INVALID_FILE_PATH,
+      PROJECT_FILE_STATUS_CODES.INVALID_FILE_PATH
+    );
+  }
+
+  return path.posix.resolve(deploymentPath.trim());
+};
+
+export const normalizeProjectFilePath = (requestedPath = "") => {
+  if (typeof requestedPath !== "string") {
+    throw createProjectFilePathError(
+      PROJECT_FILE_MESSAGES.INVALID_FILE_PATH,
+      PROJECT_FILE_FAILURE_CODES.INVALID_FILE_PATH,
+      PROJECT_FILE_STATUS_CODES.INVALID_FILE_PATH
+    );
+  }
+
+  if (requestedPath.length > projectFileConfig.maxPathLength) {
+    throw createProjectFilePathError(
+      PROJECT_FILE_MESSAGES.INVALID_FILE_PATH,
+      PROJECT_FILE_FAILURE_CODES.INVALID_FILE_PATH,
+      PROJECT_FILE_STATUS_CODES.INVALID_FILE_PATH
+    );
+  }
+
+  if (requestedPath.includes("\0")) {
+    throw createProjectFilePathError(
+      PROJECT_FILE_MESSAGES.INVALID_FILE_PATH,
+      PROJECT_FILE_FAILURE_CODES.INVALID_FILE_PATH,
+      PROJECT_FILE_STATUS_CODES.INVALID_FILE_PATH
+    );
+  }
+
+  const normalizedSeparators = requestedPath.replaceAll("\\", "/").trim();
+
+  if (
+    path.posix.isAbsolute(normalizedSeparators) ||
+    /^[a-zA-Z]:\//.test(normalizedSeparators)
+  ) {
+    throw createProjectFilePathError(
+      PROJECT_FILE_MESSAGES.INVALID_FILE_PATH,
+      PROJECT_FILE_FAILURE_CODES.INVALID_FILE_PATH,
+      PROJECT_FILE_STATUS_CODES.INVALID_FILE_PATH
+    );
+  }
+
+  if (
+    normalizedSeparators === "" ||
+    normalizedSeparators === "."
+  ) {
+    return "";
+  }
+
+  return path.posix.normalize(normalizedSeparators);
+};
+
+export const resolveProjectFilePath = (
+  deploymentPath,
+  requestedPath = ""
+) => {
+  const projectRoot = normalizeDeploymentPath(deploymentPath);
+  const relativePath = normalizeProjectFilePath(requestedPath);
+  const targetPath = path.posix.resolve(projectRoot, relativePath);
+
+  const contained =
+    targetPath === projectRoot ||
+    targetPath.startsWith(`${projectRoot}/`);
+
+  if (!contained) {
+    throw createProjectFilePathError(
+      PROJECT_FILE_MESSAGES.PATH_ESCAPE_DETECTED,
+      PROJECT_FILE_FAILURE_CODES.PATH_ESCAPE_DETECTED,
+      PROJECT_FILE_STATUS_CODES.PATH_ESCAPE_DETECTED
+    );
+  }
+
+  return {
+    projectRoot,
+    relativePath,
+    targetPath,
+  };
+};
+
+export const joinProjectFileRelativePath = (
+  parentPath = "",
+  fileName = ""
+) => {
+  const normalizedParent = normalizeProjectFilePath(parentPath);
+
+  if (typeof fileName !== "string" || fileName.length === 0) {
+    return normalizedParent;
+  }
+
+  const joinedPath = normalizedParent
+    ? path.posix.join(normalizedParent, fileName)
+    : fileName;
+
+  return normalizeProjectFilePath(joinedPath);
+};
+

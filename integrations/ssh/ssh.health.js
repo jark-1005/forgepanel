@@ -15,33 +15,69 @@ class SSHHealth {
     connection.lastHealthCheck = now;
 
     try {
-      const client = connection.client.getClient();
+      const sshClient =
+        connection.client.getClient();
 
-      const healthy = await new Promise((resolve) => {
-        client.exec("echo OK", (err, stream) => {
-          if (err) return resolve(false);
+      const healthy = await new Promise(
+        (resolve) => {
+          let settled = false;
 
-          let output = "";
+          const finish = (result) => {
+            if (settled) {
+              return;
+            }
 
-          stream.on("data", (data) => {
-            output += data.toString();
-          });
+            settled = true;
+            resolve(result);
+          };
 
-          stream.on("close", () => {
-            resolve(output.trim() === "OK");
-          });
+          sshClient.exec(
+            "echo OK",
+            (error, stream) => {
+              if (error) {
+                finish(false);
+                return;
+              }
 
-          stream.stderr.on("data", () => {
-            resolve(false);
-          });
-        });
-      });
+              let output = "";
+              let hasError = false;
+
+              stream.on("data", (data) => {
+                output += data.toString();
+              });
+
+              stream.stderr.on(
+                "data",
+                () => {
+                  hasError = true;
+                }
+              );
+
+              stream.on("error", () => {
+                finish(false);
+              });
+
+              stream.on("close", () => {
+                if (hasError) {
+                  finish(false);
+                  return;
+                }
+
+                finish(
+                  output.trim() === "OK"
+                );
+              });
+            }
+          );
+        }
+      );
 
       connection.healthy = healthy;
 
       return healthy;
     } catch {
       connection.healthy = false;
+
       return false;
     }
   }

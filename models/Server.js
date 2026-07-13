@@ -25,12 +25,25 @@ const serverSchema = new mongoose.Schema(
   trim: true,
   lowercase: true,
 },
-
+organization: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Organization",
+    required: false,
+    default: null,
+    index: true,
+},
+workspace: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Workspace",
+    required: false,
+    default: null,
+    index: true,
+},
     ipAddress: {
       type: String,
       required: true,
       unique: true,
-      index: true,
+
       trim:true,
     },
 
@@ -120,7 +133,7 @@ encryptedPassphrase: {
   "error",
 ],
       default: "never-connected",
-      index: true,
+  
     },
     lastConnectedAt: Date,
 
@@ -172,7 +185,7 @@ failedConnections: {
     isActive: {
       type: Boolean,
       default: true,
-      index: true,
+    
     },
 
     /* -------------------------------------------------------
@@ -247,8 +260,15 @@ failedConnections: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
+     
     },
+    workspace: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Workspace",
+    required: false, // Will become required after migration
+    default: null,
+    index: true,
+},
 
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -262,7 +282,7 @@ failedConnections: {
     isDeleted: {
       type: Boolean,
       default: false,
-      index: true,
+      
     },
 
     deletedAt: {
@@ -285,14 +305,17 @@ serverSchema.index({ name: 1 });
 serverSchema.index({ ipAddress: 1 });
 
 serverSchema.index({ status: 1 });
+serverSchema.index({
+    workspace: 1,
+});
 
-serverSchema.index({ createdAt: -1 });
 serverSchema.index({
   isDeleted: 1,
   isActive: 1,
   status: 1,
+  createdAt: -1,
 });
-
+serverSchema.index({ createdBy: 1 });
 /* -------------------------------------------------------
  * VIRTUALS
  * ----------------------------------------------------- */
@@ -319,16 +342,19 @@ serverSchema.virtual("activities", {
  * MIDDLEWARE
  * ----------------------------------------------------- */
 
-serverSchema.pre("save", function (next) {
-  this.hostname = this.hostname.trim();
+/* -------------------------------------------------------
+ * MIDDLEWARE
+ * ----------------------------------------------------- */
+
+serverSchema.pre("save", function () {
+  if (this.hostname) {
+    this.hostname = this.hostname.trim();
+  }
 
   if (this.name) {
     this.name = this.name.trim();
   }
-
-  next();
 });
-
 /* -------------------------------------------------------
  * JSON
  * ----------------------------------------------------- */

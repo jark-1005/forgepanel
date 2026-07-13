@@ -1,5 +1,5 @@
-import authService from "../../services/auth/auth.service.js";
-import { successResponse } from "../../utils/response.js";
+import authService from "../services/auth.service.js";
+import { successResponse } from "../../../utils/response.js";
 
 class AuthController {
   async setup(req, res, next) {
@@ -58,10 +58,44 @@ class AuthController {
       next(error);
     }
   }
+async getContext(req, res, next) {
+  try {
+    const context =
+      await authService.getContext(
+        req.user
+      );
 
+    return successResponse(
+      res,
+      context
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+
+async switchContext(req, res, next) {
+  try {
+    const result =
+      await authService.switchContext(
+        req.user,
+        req.body
+      );
+
+    return successResponse(
+      res,
+      result,
+      "Context switched successfully."
+    );
+  } catch (error) {
+    next(error);
+  }
+}
   async me(req, res, next) {
     try {
-      const user = await authService.me(req.user.id);
+     const user =
+    await authService.me(req.user._id);
 
       return successResponse(res, user);
     } catch (error) {

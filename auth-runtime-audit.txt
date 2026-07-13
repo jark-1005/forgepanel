@@ -1,0 +1,606 @@
+
+
+============================================================
+FILE: .\modules\auth\routes\auth.routes.js
+============================================================
+
+import { Router } from "express";
+
+import authController from "../controllers/auth.controller.js";
+import auth from "../../../middleware/auth.js";
+
+const router = Router();
+
+/*
+|--------------------------------------------------------------------------
+| Initial Setup
+|--------------------------------------------------------------------------
+*/
+
+router.post("/setup", authController.setup);
+
+router.get("/setup/status", authController.setupStatus);
+
+/*
+|--------------------------------------------------------------------------
+| Authentication
+|--------------------------------------------------------------------------
+*/
+
+router.post("/login", authController.login);
+
+router.post("/logout", auth, authController.logout);
+
+router.post("/refresh", authController.refresh);
+
+router.get("/me", auth, authController.me);
+
+/*
+|--------------------------------------------------------------------------
+| User Management
+|--------------------------------------------------------------------------
+*/
+
+router.post(
+  "/users",
+  auth,
+  authController.createUser
+);
+
+export default router;
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\auth\controllers\auth.controller.js
+============================================================
+
+import authService from "../services/auth.service.js";
+import { successResponse } from "../../../utils/response.js";
+
+class AuthController {
+  async setup(req, res, next) {
+    try {
+      const user = await authService.setup(req.body);
+
+      return successResponse(
+        res,
+        user,
+        "ForgePanel initialized successfully",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async login(req, res, next) {
+    try {
+      const result = await authService.login(req.body);
+
+      return successResponse(
+        res,
+        result,
+        "Login successful"
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async logout(req, res, next) {
+    try {
+      await authService.logout(req.body.refreshToken);
+
+      return successResponse(
+        res,
+        null,
+        "Logged out successfully"
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async refresh(req, res, next) {
+    try {
+      const token = await authService.refresh(req.body.refreshToken);
+
+      return successResponse(
+        res,
+        token,
+        "Token refreshed"
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async me(req, res, next) {
+    try {
+      const user = await authService.me(req.user.id);
+
+      return successResponse(res, user);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async createUser(req, res, next) {
+    try {
+      const user = await authService.createUser(
+        req.body,
+        req.user
+      );
+
+      return successResponse(
+        res,
+        user,
+        "User created successfully",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async setupStatus(req, res, next) {
+    try {
+      const status = await authService.setupStatus();
+
+      return successResponse(res, status);
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new AuthController();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\auth\validators\auth.validator.js
+============================================================
+
+MISSING FILE
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\auth\services\auth.service.js
+============================================================
+
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+
+import authRepository from "../repositories/auth.repository.js";
+import AppError from "../../../utils/AppError.js";
+
+const SALT_ROUNDS = 12;
+
+const ACCESS_TOKEN_EXPIRY = "15m";
+const REFRESH_TOKEN_EXPIRY = "7d";
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function sanitizeUser(user) {
+  const plain = user.toObject
+    ? user.toObject()
+    : { ...user };
+
+  delete plain.password;
+
+  return plain;
+}
+
+class AuthService {
+  /*
+  -------------------------------------------------------
+  INITIAL SETUP
+  -------------------------------------------------------
+  */
+
+  async setup(data) {
+    const { name, email, password } = data || {};
+
+    if (!name || !email || !password) {
+      throw new AppError(
+        "Name, email and password are required.",
+        400
+      );
+    }
+
+    const existingUserCount =
+      await authRepository.countUsers();
+
+    if (existingUserCount > 0) {
+      throw new AppError(
+        "ForgePanel has already been initialized.",
+        409
+      );
+    }
+
+    const hashedPassword = await bcrypt.hash(
+      password,
+      SALT_ROUNDS
+    );
+
+    const user = await authRepository.createUser({
+      name,
+      email: email.toLowerCase().trim(),
+      password: hashedPassword,
+      role: "admin",
+    });
+
+    return sanitizeUser(user);
+  }
+
+  async setupStatus() {
+    const count = await authRepository.countUsers();
+
+    return {
+      isSetup: count > 0,
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  AUTHENTICATION
+  -------------------------------------------------------
+  */
+
+  async login(data) {
+    const { email, password } = data || {};
+
+    if (!email || !password) {
+      throw new AppError(
+        "Email and password are required.",
+        400
+      );
+    }
+
+    const user = await authRepository.findByEmail(
+      email.toLowerCase().trim()
+    );
+
+    if (!user) {
+      throw new AppError(
+        "Invalid email or password.",
+        401
+      );
+    }
+
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!isPasswordValid) {
+      throw new AppError(
+        "Invalid email or password.",
+        401
+      );
+    }
+
+    const accessToken = this._signAccessToken(user);
+    const refreshToken = this._signRefreshToken(user);
+
+    await authRepository.createSession({
+      user: user._id,
+      refreshToken,
+      expiresAt: new Date(
+        Date.now() + REFRESH_TOKEN_TTL_MS
+      ),
+    });
+
+    return {
+      user: sanitizeUser(user),
+      accessToken,
+      refreshToken,
+    };
+  }
+
+  async logout(refreshToken) {
+    if (!refreshToken) {
+      throw new AppError(
+        "Refresh token is required.",
+        400
+      );
+    }
+
+    await authRepository.deleteSession(refreshToken);
+
+    return true;
+  }
+
+  async refresh(refreshToken) {
+    if (!refreshToken) {
+      throw new AppError(
+        "Refresh token is required.",
+        400
+      );
+    }
+
+    const session = await authRepository.findSession(
+      refreshToken
+    );
+
+    if (!session) {
+      throw new AppError(
+        "Invalid or expired refresh token.",
+        401
+      );
+    }
+
+    if (
+      session.expiresAt &&
+      session.expiresAt.getTime() < Date.now()
+    ) {
+      await authRepository.deleteSession(refreshToken);
+
+      throw new AppError(
+        "Refresh token has expired.",
+        401
+      );
+    }
+
+    let payload;
+
+    try {
+      payload = jwt.verify(
+        refreshToken,
+        process.env.JWT_REFRESH_SECRET
+      );
+    } catch {
+      await authRepository.deleteSession(refreshToken);
+
+      throw new AppError(
+        "Invalid or expired refresh token.",
+        401
+      );
+    }
+
+    const user = await authRepository.findById(
+      payload.id
+    );
+
+    if (!user) {
+      throw new AppError("User not found.", 404);
+    }
+
+    const accessToken = this._signAccessToken(user);
+    const newRefreshToken = this._signRefreshToken(user);
+
+    await authRepository.updateSession(session._id, {
+      refreshToken: newRefreshToken,
+      expiresAt: new Date(
+        Date.now() + REFRESH_TOKEN_TTL_MS
+      ),
+    });
+
+    return {
+      accessToken,
+      refreshToken: newRefreshToken,
+    };
+  }
+
+  async me(userId) {
+    const user =
+      await authRepository.findById(userId);
+
+    if (!user) {
+      throw new AppError(
+        "User not found.",
+        404
+      );
+    }
+
+    return user;
+  }
+
+  /*
+  -------------------------------------------------------
+  USER MANAGEMENT
+  -------------------------------------------------------
+  */
+
+  async createUser(data, currentUser) {
+    if (!currentUser || currentUser.role !== "admin") {
+      throw new AppError(
+        "Only admins can create users.",
+        403
+      );
+    }
+
+    const { name, email, password, role } = data || {};
+
+    if (!name || !email || !password) {
+      throw new AppError(
+        "Name, email and password are required.",
+        400
+      );
+    }
+
+    const existing = await authRepository.findByEmail(
+      email.toLowerCase().trim()
+    );
+
+    if (existing) {
+      throw new AppError(
+        "A user with this email already exists.",
+        409
+      );
+    }
+
+    const hashedPassword = await bcrypt.hash(
+      password,
+      SALT_ROUNDS
+    );
+
+    const user = await authRepository.createUser({
+      name,
+      email: email.toLowerCase().trim(),
+      password: hashedPassword,
+      role: role || "user",
+    });
+
+    return sanitizeUser(user);
+  }
+
+  /*
+  -------------------------------------------------------
+  INTERNAL HELPERS
+  -------------------------------------------------------
+  */
+
+  _signAccessToken(user) {
+    return jwt.sign(
+      { id: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: ACCESS_TOKEN_EXPIRY }
+    );
+  }
+
+  _signRefreshToken(user) {
+    return jwt.sign(
+      { id: user._id },
+      process.env.JWT_REFRESH_SECRET,
+      { expiresIn: REFRESH_TOKEN_EXPIRY }
+    );
+  }
+}
+
+export default new AuthService();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\models\User.js
+============================================================
+
+import mongoose from "mongoose";
+
+const userSchema = new mongoose.Schema(
+  {
+    /* ---------------------------------------
+     * BASIC INFORMATION
+     * ------------------------------------- */
+
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      minlength: 2,
+      maxlength: 100,
+    },
+
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
+
+    password: {
+      type: String,
+      required: true,
+      select: false,
+    },
+
+    avatar: {
+      type: String,
+      default: "",
+    },
+
+    /* ---------------------------------------
+     * ROLE
+     * ------------------------------------- */
+
+    role: {
+      type: String,
+      enum: ["super-admin", "admin", "developer", "viewer"],
+      default: "admin",
+    },
+
+    /* ---------------------------------------
+     * ACCOUNT
+     * ------------------------------------- */
+
+    isActive: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+
+    lastLogin: {
+      type: Date,
+      default: null,
+    },
+
+    lastLoginIP: {
+      type: String,
+      default: "",
+    },
+
+    /* ---------------------------------------
+     * SECURITY
+     * ------------------------------------- */
+
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+    },
+
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
+
+    /* ---------------------------------------
+     * PREFERENCES
+     * ------------------------------------- */
+
+    preferences: {
+      theme: {
+        type: String,
+        enum: ["light", "dark", "system"],
+        default: "dark",
+      },
+
+      language: {
+        type: String,
+        default: "en",
+      },
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+/* ---------------------------------------
+ * INDEXES
+ * ------------------------------------- */
+
+userSchema.index({ email: 1 });
+
+userSchema.index({ role: 1 });
+
+userSchema.index({ isActive: 1 });
+
+export default mongoose.model("User", userSchema);
+
+============================ END ============================
+

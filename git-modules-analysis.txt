@@ -1,0 +1,3978 @@
+
+
+============================================================
+FOLDER: .\modules\git
+============================================================
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\constants\git.constants.js
+############################################################
+
+const GIT_CONSTANTS = {
+  DEFAULT_BRANCH:
+    "main",
+
+  DEFAULT_REMOTE:
+    "origin",
+
+  COMMAND_TIMEOUT:
+    5 * 60 * 1000,
+
+  CLONE_TIMEOUT:
+    15 * 60 * 1000,
+
+  MAX_COMMIT_HISTORY:
+    100,
+
+  MAX_BRANCHES:
+    500,
+
+  PROVIDERS: [
+    "github",
+    "gitlab",
+    "bitbucket",
+    "custom",
+  ],
+
+  AUTH_TYPES: [
+    "none",
+    "token",
+    "username-password",
+    "ssh",
+  ],
+};
+
+export default GIT_CONSTANTS;
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\controllers\git.controller.js
+############################################################
+
+import gitService from "../services/git.service.js";
+
+import {
+  successResponse,
+} from "../../../utils/response.js";
+
+class GitController {
+  /*
+  -------------------------------------------------------
+  CHECK GIT INSTALLATION
+  -------------------------------------------------------
+  */
+
+  async checkInstallation(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const result =
+        await gitService.checkInstallation(
+          req.validated.serverId
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Git installation status loaded."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CLONE REPOSITORY
+  -------------------------------------------------------
+  */
+
+  async clone(
+    req,
+    res,
+    next
+  ) {
+    try {
+   const {
+  serverId,
+  repository,
+  directory,
+  branch,
+  credentialId,
+} =
+  req.validated;
+
+      const result =
+        await gitService.clone(
+          serverId,
+          repository,
+          directory,
+          branch,
+    credentialId,
+    req.user
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Repository cloned successfully.",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  PULL
+  -------------------------------------------------------
+  */
+
+  async pull(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+  serverId,
+  projectId,
+  credentialId,
+} =
+  req.validated;
+
+     const result =
+  await gitService.pull(
+    serverId,
+    projectId,
+    req.user,
+    credentialId
+  );
+
+      return successResponse(
+        res,
+        result,
+        "Repository pulled successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  FETCH
+  -------------------------------------------------------
+  */
+
+  async fetch(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+        credentialId,
+      } =
+        req.validated;
+
+    const result =
+  await gitService.fetch(
+    serverId,
+    projectId,
+    req.user,
+    credentialId
+  );
+      return successResponse(
+        res,
+        result,
+        "Repository fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CHECKOUT BRANCH
+  -------------------------------------------------------
+  */
+
+  async checkout(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+        branch,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.checkout(
+          serverId,
+          projectId,
+          branch
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Branch checked out successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CHECKOUT COMMIT
+  -------------------------------------------------------
+  */
+
+  async checkoutCommit(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+        commitHash,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.checkoutCommit(
+          serverId,
+          projectId,
+          commitHash
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Commit checked out successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  STATUS
+  -------------------------------------------------------
+  */
+
+  async status(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.status(
+          serverId,
+          projectId
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Git status loaded successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  BRANCHES
+  -------------------------------------------------------
+  */
+
+  async branches(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.branches(
+          serverId,
+          projectId
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Git branches loaded successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CURRENT BRANCH
+  -------------------------------------------------------
+  */
+
+  async currentBranch(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.currentBranch(
+          serverId,
+          projectId
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Current Git branch loaded."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CURRENT COMMIT
+  -------------------------------------------------------
+  */
+
+  async currentCommit(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.currentCommit(
+          serverId,
+          projectId
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Current Git commit loaded."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  HISTORY
+  -------------------------------------------------------
+  */
+
+  async history(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+        limit,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.history(
+          serverId,
+          projectId,
+          limit
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Git history loaded successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  REMOTE
+  -------------------------------------------------------
+  */
+
+  async remote(
+    req,
+    res,
+    next
+  ) {
+    try {
+      const {
+        serverId,
+        projectId,
+      } =
+        req.validated;
+
+      const result =
+        await gitService.remote(
+          serverId,
+          projectId
+        );
+
+      return successResponse(
+        res,
+        result,
+        "Git remote loaded successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new GitController();
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\events\git.events.js
+############################################################
+
+// git.events.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\helpers\git.helpers.js
+############################################################
+
+// git.helpers.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\index.js
+############################################################
+
+export { default as controller } from "./controllers/git.controller.js";
+export { default as service } from "./services/git.service.js";
+export { default as repository } from "./repositories/git.repository.js";
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\repositories\git.repository.js
+############################################################
+
+// git.repository.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\routes\git.routes.js
+############################################################
+
+import {
+  Router,
+} from "express";
+
+import gitController from "../controllers/git.controller.js";
+
+import auth from "../../../middleware/auth.js";
+
+import validate from "../../../middleware/validate.js";
+
+import {
+  serverParamsSchema,
+  projectParamsSchema,
+  cloneSchema,
+  projectActionSchema,
+  checkoutSchema,
+  checkoutCommitSchema,
+  historySchema,
+} from "../validators/git.validator.js";
+
+const router =
+  Router();
+
+/*
+-------------------------------------------------------
+GIT INSTALLATION
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/installation",
+  auth,
+  validate(
+    serverParamsSchema
+  ),
+  gitController.checkInstallation
+);
+
+/*
+-------------------------------------------------------
+CLONE REPOSITORY
+-------------------------------------------------------
+*/
+
+router.post(
+  "/clone",
+  auth,
+  validate(
+    cloneSchema
+  ),
+  gitController.clone
+);
+
+/*
+-------------------------------------------------------
+PULL
+-------------------------------------------------------
+*/
+
+router.post(
+  "/pull",
+  auth,
+  validate(
+    projectActionSchema
+  ),
+  gitController.pull
+);
+
+/*
+-------------------------------------------------------
+FETCH
+-------------------------------------------------------
+*/
+
+router.post(
+  "/fetch",
+  auth,
+  validate(
+    projectActionSchema
+  ),
+  gitController.fetch
+);
+
+/*
+-------------------------------------------------------
+CHECKOUT BRANCH
+-------------------------------------------------------
+*/
+
+router.post(
+  "/checkout",
+  auth,
+  validate(
+    checkoutSchema
+  ),
+  gitController.checkout
+);
+
+/*
+-------------------------------------------------------
+CHECKOUT COMMIT
+-------------------------------------------------------
+*/
+
+router.post(
+  "/checkout-commit",
+  auth,
+  validate(
+    checkoutCommitSchema
+  ),
+  gitController.checkoutCommit
+);
+
+/*
+-------------------------------------------------------
+STATUS
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/:projectId/status",
+  auth,
+  validate(
+    projectParamsSchema
+  ),
+  gitController.status
+);
+
+/*
+-------------------------------------------------------
+BRANCHES
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/:projectId/branches",
+  auth,
+  validate(
+    projectParamsSchema
+  ),
+  gitController.branches
+);
+
+/*
+-------------------------------------------------------
+CURRENT BRANCH
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/:projectId/current",
+  auth,
+  validate(
+    projectParamsSchema
+  ),
+  gitController.currentBranch
+);
+
+/*
+-------------------------------------------------------
+CURRENT COMMIT
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/:projectId/current-commit",
+  auth,
+  validate(
+    projectParamsSchema
+  ),
+  gitController.currentCommit
+);
+
+/*
+-------------------------------------------------------
+HISTORY
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/:projectId/history",
+  auth,
+  validate(
+    historySchema
+  ),
+  gitController.history
+);
+
+/*
+-------------------------------------------------------
+REMOTE
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/:projectId/remote",
+  auth,
+  validate(
+    projectParamsSchema
+  ),
+  gitController.remote
+);
+
+export default router;
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\services\git.service.js
+############################################################
+
+import serverRepository from "../../servers/repositories/server.repository.js";
+
+import projectRepository from "../../projects/repositories/project.repository.js";
+
+import sshManager from "../../../integrations/ssh/ssh.manager.js";
+
+import gitCommandService from "./git-command.service.js";
+
+import AppError from "../../../utils/AppError.js";
+
+import GIT_CONSTANTS from "../constants/git.constants.js";
+
+import gitAuthService from "./git-auth.service.js";
+
+import gitCredentialRepository from "../repositories/git-credential.repository.js";
+
+import {
+  shellEscape,
+  validateBranchName,
+  validateCommitHash,
+  normalizeRepository,
+  detectGitProvider,
+  maskRepositoryUrl,
+} from "../utils/git.utils.js";
+
+class GitService {
+  /*
+  -------------------------------------------------------
+  GET SERVER
+  -------------------------------------------------------
+  */
+
+  async getServer(serverId) {
+    const server =
+      await serverRepository.findById(
+        serverId
+      );
+
+    if (!server) {
+      throw new AppError(
+        "Server not found.",
+        404
+      );
+    }
+
+    return server;
+  }
+
+  /*
+  -------------------------------------------------------
+  GET PROJECT
+  -------------------------------------------------------
+  */
+
+  async getProject(projectId) {
+    const project =
+      await projectRepository.findById(
+        projectId
+      );
+
+    if (!project) {
+      throw new AppError(
+        "Project not found.",
+        404
+      );
+    }
+
+    return project;
+  }
+
+  /*
+  -------------------------------------------------------
+  GET PROJECT CONTEXT
+  -------------------------------------------------------
+  */
+
+  async getProjectContext(
+    serverId,
+    projectId
+  ) {
+    const [
+      server,
+      project,
+    ] =
+      await Promise.all([
+        this.getServer(
+          serverId
+        ),
+
+        this.getProject(
+          projectId
+        ),
+      ]);
+
+    const projectServerId =
+      project.server?._id ||
+      project.server;
+
+    if (
+      !projectServerId ||
+      projectServerId.toString() !==
+        server._id.toString()
+    ) {
+      throw new AppError(
+        "Project does not belong to the selected server.",
+        409
+      );
+    }
+
+    if (
+      !project.workingDirectory
+    ) {
+      throw new AppError(
+        "Project working directory is not configured.",
+        400
+      );
+    }
+
+    return {
+      server,
+      project,
+      directory:
+        project.workingDirectory,
+    };
+  }
+
+
+
+  /*
+-------------------------------------------------------
+RESOLVE GIT CREDENTIAL
+-------------------------------------------------------
+*/
+
+async resolveCredential(
+  credentialId,
+  currentUser,
+  provider = null
+) {
+  /*
+  -------------------------------------------------------
+  EXPLICIT CREDENTIAL
+  -------------------------------------------------------
+  */
+
+  if (credentialId) {
+    return gitAuthService.resolveCredential(
+      credentialId,
+      currentUser
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  DEFAULT CREDENTIAL
+  -------------------------------------------------------
+  */
+
+  if (
+    provider &&
+    currentUser
+  ) {
+    const credential =
+      await gitCredentialRepository.findDefaultWithSecret(
+        currentUser._id,
+        provider
+      );
+
+    return credential ||
+      null;
+  }
+
+  return null;
+}
+  /*
+  -------------------------------------------------------
+  CHECK GIT INSTALLATION
+  -------------------------------------------------------
+  */
+
+  async checkInstallation(
+    serverId
+  ) {
+    const server =
+      await this.getServer(
+        serverId
+      );
+
+    const result =
+      await sshManager.execute(
+        server,
+        "git --version"
+      );
+
+    return {
+      installed:
+        result.success,
+
+      version:
+        result.success
+          ? result.stdout.trim()
+          : "",
+
+      error:
+        result.success
+          ? ""
+          : result.stderr,
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  CLONE REPOSITORY
+  -------------------------------------------------------
+  */
+
+  /*
+-------------------------------------------------------
+CLONE REPOSITORY
+-------------------------------------------------------
+*/
+
+async clone(
+  serverId,
+  repository,
+  directory,
+  branch =
+    GIT_CONSTANTS.DEFAULT_BRANCH,
+  credentialId = null,
+  currentUser = null
+) {
+  const server =
+    await this.getServer(
+      serverId
+    );
+
+  const normalizedRepository =
+    normalizeRepository(
+      repository
+    );
+
+  const normalizedBranch =
+    validateBranchName(
+      branch
+    );
+
+  const provider =
+    detectGitProvider(
+      normalizedRepository
+    );
+
+  /*
+  -------------------------------------------------------
+  RESOLVE CREDENTIAL
+  -------------------------------------------------------
+  */
+
+  const credential =
+    currentUser
+      ? await this.resolveCredential(
+          credentialId,
+          currentUser,
+          provider
+        )
+      : null;
+
+  /*
+  -------------------------------------------------------
+  CHECK DESTINATION
+  -------------------------------------------------------
+  */
+
+  const destinationCheck =
+    await sshManager.execute(
+      server,
+      [
+        "test",
+        "!",
+        "-e",
+        shellEscape(
+          directory
+        ),
+      ].join(" ")
+    );
+
+  if (
+    !destinationCheck.success
+  ) {
+    throw new AppError(
+      "Git clone destination already exists.",
+      409
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  BUILD CLONE COMMAND
+  -------------------------------------------------------
+  */
+
+  const command = [
+    "git",
+    "clone",
+
+    "--branch",
+    shellEscape(
+      normalizedBranch
+    ),
+
+    "--single-branch",
+
+    "--",
+
+    shellEscape(
+      normalizedRepository
+    ),
+
+    shellEscape(
+      directory
+    ),
+  ].join(" ");
+
+  /*
+  -------------------------------------------------------
+  EXECUTE
+  -------------------------------------------------------
+  */
+
+  const result =
+    await gitAuthService.execute(
+      server,
+      credential,
+      command
+    );
+
+  if (!result.success) {
+    throw new AppError(
+      result.stderr ||
+        result.stdout ||
+        "Git clone failed.",
+      500
+    );
+  }
+
+  return {
+    success:
+      true,
+
+    repository:
+      maskRepositoryUrl(
+        normalizedRepository
+      ),
+
+    directory,
+
+    branch:
+      normalizedBranch,
+
+    provider,
+
+    credentialUsed:
+      Boolean(
+        credential
+      ),
+
+    output:
+      result.stdout,
+  };
+}
+
+
+
+/*
+-------------------------------------------------------
+EXECUTE PROJECT GIT COMMAND
+-------------------------------------------------------
+*/
+
+async executeProjectCommand(
+  server,
+  project,
+  directory,
+  command,
+  currentUser = null,
+  credentialId = null
+) {
+  const repository =
+    project.repository ||
+    project.repositoryUrl ||
+    "";
+
+  const provider =
+    repository
+      ? detectGitProvider(
+          repository
+        )
+      : null;
+
+  const resolvedCredentialId =
+    credentialId ||
+    project.gitCredential ||
+    null;
+
+  const credential =
+    currentUser
+      ? await this.resolveCredential(
+          resolvedCredentialId,
+          currentUser,
+          provider
+        )
+      : null;
+
+  return gitAuthService.execute(
+    server,
+    credential,
+    [
+      "git",
+      "-C",
+
+      shellEscape(
+        directory
+      ),
+
+      command,
+    ].join(" ")
+  );
+}
+  /*
+  -------------------------------------------------------
+  PULL PROJECT
+  -------------------------------------------------------
+  */
+
+/*
+-------------------------------------------------------
+PULL PROJECT
+-------------------------------------------------------
+*/
+
+async pull(
+  serverId,
+  projectId,
+  currentUser = null,
+  credentialId = null
+) {
+  const {
+    server,
+    project,
+    directory,
+  } =
+    await this.getProjectContext(
+      serverId,
+      projectId
+    );
+
+  const branch =
+    validateBranchName(
+      project.branch ||
+        GIT_CONSTANTS.DEFAULT_BRANCH
+    );
+
+  await this.ensureRepository(
+    server,
+    directory
+  );
+
+  /*
+  -------------------------------------------------------
+  FETCH
+  -------------------------------------------------------
+  */
+
+  const fetchResult =
+    await this.executeProjectCommand(
+      server,
+      project,
+      directory,
+      "fetch --all --prune",
+      currentUser,
+      credentialId
+    );
+
+  if (!fetchResult.success) {
+    throw new AppError(
+      fetchResult.stderr ||
+        "Git fetch failed.",
+      500
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  PULL
+  -------------------------------------------------------
+  */
+
+  const pullResult =
+    await this.executeProjectCommand(
+      server,
+      project,
+      directory,
+      [
+        "pull",
+        "--ff-only",
+
+        GIT_CONSTANTS.DEFAULT_REMOTE,
+
+        shellEscape(
+          branch
+        ),
+      ].join(" "),
+      currentUser,
+      credentialId
+    );
+
+  if (!pullResult.success) {
+    throw new AppError(
+      pullResult.stderr ||
+        "Git pull failed.",
+      500
+    );
+  }
+
+  return pullResult;
+}
+ /*
+-------------------------------------------------------
+FETCH PROJECT
+-------------------------------------------------------
+*/
+
+async fetch(
+  serverId,
+  projectId,
+  currentUser = null,
+  credentialId = null
+) {
+  const {
+    server,
+    project,
+    directory,
+  } =
+    await this.getProjectContext(
+      serverId,
+      projectId
+    );
+
+  await this.ensureRepository(
+    server,
+    directory
+  );
+
+  const result =
+    await this.executeProjectCommand(
+      server,
+      project,
+      directory,
+      "fetch --all --prune",
+      currentUser,
+      credentialId
+    );
+
+  if (!result.success) {
+    throw new AppError(
+      result.stderr ||
+        "Git fetch failed.",
+      500
+    );
+  }
+
+  return result;
+}
+
+  /*
+  -------------------------------------------------------
+  LIST BRANCHES
+  -------------------------------------------------------
+  */
+
+  async branches(
+    serverId,
+    projectId
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    const result =
+      await gitCommandService.executeOrThrow(
+        server,
+        directory,
+        "branch -a --format='%(refname:short)'",
+        "Unable to load Git branches."
+      );
+
+    return result.stdout
+      .split("\n")
+      .map(
+        (branch) =>
+          branch.trim()
+      )
+      .filter(Boolean)
+      .slice(
+        0,
+        GIT_CONSTANTS.MAX_BRANCHES
+      );
+  }
+
+  /*
+  -------------------------------------------------------
+  CHECKOUT BRANCH
+  -------------------------------------------------------
+  */
+
+  async checkout(
+    serverId,
+    projectId,
+    branch
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    const normalizedBranch =
+      validateBranchName(
+        branch
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    await gitCommandService.executeOrThrow(
+      server,
+      directory,
+      "fetch --all --prune",
+      "Git fetch failed."
+    );
+
+    /*
+    -------------------------------------------------------
+    CHECK LOCAL BRANCH
+    -------------------------------------------------------
+    */
+
+    const localBranch =
+      await gitCommandService.execute(
+        server,
+        directory,
+        [
+          "show-ref",
+          "--verify",
+          "--quiet",
+
+          shellEscape(
+            `refs/heads/${normalizedBranch}`
+          ),
+        ].join(" ")
+      );
+
+    if (
+      localBranch.success
+    ) {
+      return gitCommandService.executeOrThrow(
+        server,
+        directory,
+        [
+          "checkout",
+          "--",
+
+          shellEscape(
+            normalizedBranch
+          ),
+        ].join(" "),
+        "Git checkout failed."
+      );
+    }
+
+    /*
+    -------------------------------------------------------
+    CHECKOUT REMOTE BRANCH
+    -------------------------------------------------------
+    */
+
+    return gitCommandService.executeOrThrow(
+      server,
+      directory,
+      [
+        "checkout",
+        "-b",
+
+        shellEscape(
+          normalizedBranch
+        ),
+
+        "--track",
+
+        shellEscape(
+          `${GIT_CONSTANTS.DEFAULT_REMOTE}/${normalizedBranch}`
+        ),
+      ].join(" "),
+      "Git remote branch checkout failed."
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  CHECKOUT COMMIT
+  -------------------------------------------------------
+  */
+
+  async checkoutCommit(
+    serverId,
+    projectId,
+    commitHash
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    const normalizedCommit =
+      validateCommitHash(
+        commitHash
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    return gitCommandService.executeOrThrow(
+      server,
+      directory,
+      [
+        "checkout",
+        "--detach",
+
+        shellEscape(
+          normalizedCommit
+        ),
+      ].join(" "),
+      "Git commit checkout failed."
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  STATUS
+  -------------------------------------------------------
+  */
+
+  async status(
+    serverId,
+    projectId
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    const result =
+      await gitCommandService.executeOrThrow(
+        server,
+        directory,
+        "status --porcelain=v1 --branch",
+        "Unable to load Git status."
+      );
+
+    const lines =
+      result.stdout
+        .split("\n")
+        .filter(Boolean);
+
+    const branch =
+      lines.shift() ||
+      "";
+
+    return {
+      branch,
+
+      clean:
+        lines.length ===
+        0,
+
+      changes:
+        lines,
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  CURRENT BRANCH
+  -------------------------------------------------------
+  */
+
+  async currentBranch(
+    serverId,
+    projectId
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    const result =
+      await gitCommandService.executeOrThrow(
+        server,
+        directory,
+        "branch --show-current",
+        "Unable to detect current Git branch."
+      );
+
+    return {
+      branch:
+        result.stdout.trim(),
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  CURRENT COMMIT
+  -------------------------------------------------------
+  */
+
+  async currentCommit(
+    serverId,
+    projectId
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    const result =
+      await gitCommandService.executeOrThrow(
+        server,
+        directory,
+        "rev-parse HEAD",
+        "Unable to detect current Git commit."
+      );
+
+    return {
+      commitHash:
+        result.stdout.trim(),
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  COMMIT HISTORY
+  -------------------------------------------------------
+  */
+
+  async history(
+    serverId,
+    projectId,
+    limit =
+      GIT_CONSTANTS.MAX_COMMIT_HISTORY
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    const safeLimit =
+      Math.min(
+        Math.max(
+          Number(limit) ||
+            20,
+          1
+        ),
+        GIT_CONSTANTS.MAX_COMMIT_HISTORY
+      );
+
+    const separator =
+      "__FORGEPANEL_GIT_SEPARATOR__";
+
+    const result =
+      await gitCommandService.executeOrThrow(
+        server,
+        directory,
+        [
+          "log",
+
+          `-${safeLimit}`,
+
+          `--pretty=format:%H${separator}%h${separator}%an${separator}%ae${separator}%aI${separator}%s`,
+        ].join(" "),
+        "Unable to load Git history."
+      );
+
+    return result.stdout
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const parts =
+          line.split(
+            separator
+          );
+
+        const [
+          hash,
+          shortHash,
+          author,
+          email,
+          date,
+          ...messageParts
+        ] =
+          parts;
+
+        return {
+          hash,
+
+          shortHash,
+
+          author,
+
+          email,
+
+          date,
+
+          message:
+            messageParts.join(
+              separator
+            ),
+        };
+      });
+  }
+
+  /*
+  -------------------------------------------------------
+  REMOTE
+  -------------------------------------------------------
+  */
+
+  async remote(
+    serverId,
+    projectId
+  ) {
+    const {
+      server,
+      directory,
+    } =
+      await this.getProjectContext(
+        serverId,
+        projectId
+      );
+
+    await this.ensureRepository(
+      server,
+      directory
+    );
+
+    const result =
+      await gitCommandService.executeOrThrow(
+        server,
+        directory,
+        [
+          "remote",
+          "get-url",
+
+          GIT_CONSTANTS.DEFAULT_REMOTE,
+        ].join(" "),
+        "Unable to load Git remote."
+      );
+
+    const remote =
+      result.stdout.trim();
+
+    return {
+      remote:
+        maskRepositoryUrl(
+          remote
+        ),
+
+      provider:
+        detectGitProvider(
+          remote
+        ),
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  ENSURE REPOSITORY
+  -------------------------------------------------------
+  */
+
+  async ensureRepository(
+    server,
+    directory
+  ) {
+    const isRepository =
+      await gitCommandService.isRepository(
+        server,
+        directory
+      );
+
+    if (!isRepository) {
+      throw new AppError(
+        "The project working directory is not a Git repository.",
+        400
+      );
+    }
+
+    return true;
+  }
+}
+
+export default new GitService();
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\services\git-auth.service.js
+############################################################
+
+import crypto from "crypto";
+
+import gitCredentialRepository from "../repositories/git-credential.repository.js";
+
+import gitEncryptionService from "./git-encryption.service.js";
+
+import sshManager from "../../../integrations/ssh/ssh.manager.js";
+
+import SSHKey from "../../../models/SSHKey.js";
+
+import AppError from "../../../utils/AppError.js";
+
+import {
+  shellEscape,
+} from "../utils/git.utils.js";
+
+class GitAuthService {
+  /*
+  -------------------------------------------------------
+  RESOLVE CREDENTIAL
+  -------------------------------------------------------
+  */
+
+  async resolveCredential(
+    credentialId,
+    currentUser
+  ) {
+    if (!credentialId) {
+      return null;
+    }
+
+    const credential =
+      await gitCredentialRepository.findByIdWithSecret(
+        credentialId
+      );
+
+    if (!credential) {
+      throw new AppError(
+        "Git credential not found.",
+        404
+      );
+    }
+
+    if (
+      credential.user.toString() !==
+      currentUser._id.toString()
+    ) {
+      throw new AppError(
+        "You do not have access to this Git credential.",
+        403
+      );
+    }
+
+    return credential;
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE GIT COMMAND
+  -------------------------------------------------------
+  */
+
+  async execute(
+    server,
+    credential,
+    command
+  ) {
+    if (!credential) {
+      return sshManager.execute(
+        server,
+        command
+      );
+    }
+
+    if (
+      credential.authType ===
+      "token"
+    ) {
+      return this.executeWithToken(
+        server,
+        credential,
+        command
+      );
+    }
+
+    if (
+      credential.authType ===
+      "ssh"
+    ) {
+      return this.executeWithSSH(
+        server,
+        credential,
+        command
+      );
+    }
+
+    throw new AppError(
+      "Unsupported Git authentication type.",
+      400
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE WITH TOKEN
+  -------------------------------------------------------
+  */
+
+  async executeWithToken(
+    server,
+    credential,
+    command
+  ) {
+    const secret =
+      gitEncryptionService.decrypt({
+        encryptedSecret:
+          credential.encryptedSecret,
+
+        encryptionIv:
+          credential.encryptionIv,
+
+        encryptionAuthTag:
+          credential.encryptionAuthTag,
+      });
+
+    const authId =
+      crypto.randomBytes(16)
+        .toString("hex");
+
+    const authDirectory =
+      `/tmp/forgepanel-git-${authId}`;
+
+    const askPassPath =
+      `${authDirectory}/askpass.sh`;
+
+    let authCreated =
+      false;
+
+    try {
+      /*
+      -------------------------------------------------------
+      CREATE AUTH DIRECTORY
+      -------------------------------------------------------
+      */
+
+      const createResult =
+        await sshManager.execute(
+          server,
+          [
+            "mkdir",
+            "-p",
+            shellEscape(
+              authDirectory
+            ),
+
+            "&&",
+
+            "chmod",
+            "700",
+            shellEscape(
+              authDirectory
+            ),
+          ].join(" ")
+        );
+
+      if (!createResult.success) {
+        throw new AppError(
+          "Unable to create temporary Git authentication directory.",
+          500
+        );
+      }
+
+      authCreated =
+        true;
+
+      /*
+      -------------------------------------------------------
+      BUILD ASKPASS SCRIPT
+      -------------------------------------------------------
+      */
+
+      const username =
+        credential.username ||
+        this.getProviderUsername(
+          credential.provider
+        );
+
+      const script = [
+        "#!/bin/sh",
+
+        'case "$1" in',
+
+        '*Username*)',
+
+        `printf '%s\\n' ${shellEscape(
+          username
+        )}`,
+
+        ";;",
+
+        '*Password*)',
+
+        `printf '%s\\n' ${shellEscape(
+          secret
+        )}`,
+
+        ";;",
+
+        "*)",
+
+        "exit 1",
+
+        ";;",
+
+        "esac",
+      ].join("\n");
+
+      /*
+      -------------------------------------------------------
+      WRITE ASKPASS SCRIPT
+
+      Script content is sent through stdin-safe base64.
+      Secret does not appear in the final Git command.
+      -------------------------------------------------------
+      */
+
+      const encodedScript =
+        Buffer.from(
+          script,
+          "utf8"
+        ).toString("base64");
+
+      const writeResult =
+        await sshManager.execute(
+          server,
+          [
+            "printf",
+            "'%s'",
+
+            shellEscape(
+              encodedScript
+            ),
+
+            "|",
+
+            "base64",
+            "-d",
+
+            ">",
+
+            shellEscape(
+              askPassPath
+            ),
+
+            "&&",
+
+            "chmod",
+            "700",
+            shellEscape(
+              askPassPath
+            ),
+          ].join(" ")
+        );
+
+      if (!writeResult.success) {
+        throw new AppError(
+          "Unable to create temporary Git authentication helper.",
+          500
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      EXECUTE AUTHENTICATED GIT COMMAND
+      -------------------------------------------------------
+      */
+
+      const authenticatedCommand = [
+        "GIT_TERMINAL_PROMPT=0",
+
+        `GIT_ASKPASS=${shellEscape(
+          askPassPath
+        )}`,
+
+        command,
+      ].join(" ");
+
+      const result =
+        await sshManager.execute(
+          server,
+          authenticatedCommand
+        );
+
+      await gitCredentialRepository.markUsed(
+        credential._id
+      );
+
+      return this.sanitizeResult(
+        result,
+        secret
+      );
+    } finally {
+      /*
+      -------------------------------------------------------
+      REMOVE AUTH DIRECTORY
+      -------------------------------------------------------
+      */
+
+      if (authCreated) {
+        try {
+          await sshManager.execute(
+            server,
+            [
+              "rm",
+              "-rf",
+              "--",
+
+              shellEscape(
+                authDirectory
+              ),
+            ].join(" ")
+          );
+        } catch (error) {
+          console.error(
+            `Failed to remove temporary Git auth directory ${authDirectory}:`,
+            error
+          );
+        }
+      }
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE WITH SSH KEY
+  -------------------------------------------------------
+  */
+
+  async executeWithSSH(
+    server,
+    credential,
+    command
+  ) {
+    if (!credential.sshKey) {
+      throw new AppError(
+        "SSH key is not configured for this Git credential.",
+        400
+      );
+    }
+
+    const sshKey =
+      await SSHKey.findById(
+        credential.sshKey
+      ).select(
+        "+privateKey +encryptedPrivateKey +encryptionIv +encryptionAuthTag"
+      );
+
+    if (!sshKey) {
+      throw new AppError(
+        "Git SSH key not found.",
+        404
+      );
+    }
+
+    const privateKey =
+      this.resolveSSHPrivateKey(
+        sshKey
+      );
+
+    const authId =
+      crypto.randomBytes(16)
+        .toString("hex");
+
+    const authDirectory =
+      `/tmp/forgepanel-git-${authId}`;
+
+    const keyPath =
+      `${authDirectory}/git_key`;
+
+    let authCreated =
+      false;
+
+    try {
+      /*
+      -------------------------------------------------------
+      CREATE AUTH DIRECTORY
+      -------------------------------------------------------
+      */
+
+      const createResult =
+        await sshManager.execute(
+          server,
+          [
+            "mkdir",
+            "-p",
+            shellEscape(
+              authDirectory
+            ),
+
+            "&&",
+
+            "chmod",
+            "700",
+            shellEscape(
+              authDirectory
+            ),
+          ].join(" ")
+        );
+
+      if (!createResult.success) {
+        throw new AppError(
+          "Unable to create temporary Git SSH directory.",
+          500
+        );
+      }
+
+      authCreated =
+        true;
+
+      /*
+      -------------------------------------------------------
+      WRITE PRIVATE KEY
+      -------------------------------------------------------
+      */
+
+      const encodedKey =
+        Buffer.from(
+          privateKey,
+          "utf8"
+        ).toString("base64");
+
+      const writeResult =
+        await sshManager.execute(
+          server,
+          [
+            "printf",
+            "'%s'",
+
+            shellEscape(
+              encodedKey
+            ),
+
+            "|",
+
+            "base64",
+            "-d",
+
+            ">",
+
+            shellEscape(
+              keyPath
+            ),
+
+            "&&",
+
+            "chmod",
+            "600",
+            shellEscape(
+              keyPath
+            ),
+          ].join(" ")
+        );
+
+      if (!writeResult.success) {
+        throw new AppError(
+          "Unable to create temporary Git SSH key.",
+          500
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      BUILD GIT SSH COMMAND
+      -------------------------------------------------------
+      */
+
+      const gitSSHCommand = [
+        "ssh",
+
+        "-i",
+        keyPath,
+
+        "-o",
+        "IdentitiesOnly=yes",
+
+        "-o",
+        "BatchMode=yes",
+
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+      ].join(" ");
+
+      const authenticatedCommand = [
+        `GIT_SSH_COMMAND=${shellEscape(
+          gitSSHCommand
+        )}`,
+
+        "GIT_TERMINAL_PROMPT=0",
+
+        command,
+      ].join(" ");
+
+      /*
+      -------------------------------------------------------
+      EXECUTE
+      -------------------------------------------------------
+      */
+
+      const result =
+        await sshManager.execute(
+          server,
+          authenticatedCommand
+        );
+
+      await gitCredentialRepository.markUsed(
+        credential._id
+      );
+
+      return this.sanitizeResult(
+        result,
+        privateKey
+      );
+    } finally {
+      /*
+      -------------------------------------------------------
+      REMOVE TEMPORARY KEY
+      -------------------------------------------------------
+      */
+
+      if (authCreated) {
+        try {
+          await sshManager.execute(
+            server,
+            [
+              "rm",
+              "-rf",
+              "--",
+
+              shellEscape(
+                authDirectory
+              ),
+            ].join(" ")
+          );
+        } catch (error) {
+          console.error(
+            `Failed to remove temporary Git SSH auth directory ${authDirectory}:`,
+            error
+          );
+        }
+      }
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  RESOLVE SSH PRIVATE KEY
+  -------------------------------------------------------
+  */
+
+  resolveSSHPrivateKey(
+    sshKey
+  ) {
+    /*
+    -------------------------------------------------------
+    CURRENT PLAIN PRIVATE KEY SUPPORT
+
+    Remove this branch after old SSH keys are migrated.
+    -------------------------------------------------------
+    */
+
+    if (sshKey.privateKey) {
+      return sshKey.privateKey;
+    }
+
+    /*
+    -------------------------------------------------------
+    ENCRYPTED SSH KEY
+    -------------------------------------------------------
+    */
+
+    if (
+      sshKey.encryptedPrivateKey &&
+      sshKey.encryptionIv &&
+      sshKey.encryptionAuthTag
+    ) {
+      return gitEncryptionService.decrypt({
+        encryptedSecret:
+          sshKey.encryptedPrivateKey,
+
+        encryptionIv:
+          sshKey.encryptionIv,
+
+        encryptionAuthTag:
+          sshKey.encryptionAuthTag,
+      });
+    }
+
+    throw new AppError(
+      "SSH private key data is unavailable.",
+      500
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  PROVIDER USERNAME
+  -------------------------------------------------------
+  */
+
+  getProviderUsername(
+    provider
+  ) {
+    switch (provider) {
+      case "github":
+        return "x-access-token";
+
+      case "gitlab":
+        return "oauth2";
+
+      case "bitbucket":
+        return "x-token-auth";
+
+      default:
+        return "git";
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  SANITIZE COMMAND RESULT
+  -------------------------------------------------------
+  */
+
+  sanitizeResult(
+    result,
+    secret
+  ) {
+    if (!result) {
+      return result;
+    }
+
+    const sanitize = (
+      value
+    ) => {
+      if (
+        typeof value !==
+        "string"
+      ) {
+        return value;
+      }
+
+      if (!secret) {
+        return value;
+      }
+
+      return value
+        .split(secret)
+        .join(
+          "[REDACTED]"
+        );
+    };
+
+    return {
+      ...result,
+
+      stdout:
+        sanitize(
+          result.stdout
+        ),
+
+      stderr:
+        sanitize(
+          result.stderr
+        ),
+
+      command:
+        sanitize(
+          result.command
+        ),
+    };
+  }
+}
+
+export default new GitAuthService();
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\services\git-command.services.js
+############################################################
+
+import sshManager from "../../../integrations/ssh/ssh.manager.js";
+
+import AppError from "../../../utils/AppError.js";
+
+class GitCommandService {
+  /*
+  -------------------------------------------------------
+  EXECUTE GIT COMMAND
+  -------------------------------------------------------
+  */
+
+  async execute(
+    server,
+    directory,
+    command
+  ) {
+    const result =
+      await sshManager.execute(
+        server,
+        [
+          "cd",
+          this.escape(directory),
+          "&&",
+          "git",
+          command,
+        ].join(" ")
+      );
+
+    return result;
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE OR THROW
+  -------------------------------------------------------
+  */
+
+  async executeOrThrow(
+    server,
+    directory,
+    command,
+    message =
+      "Git command failed."
+  ) {
+    const result =
+      await this.execute(
+        server,
+        directory,
+        command
+      );
+
+    if (!result.success) {
+      throw new AppError(
+        result.stderr ||
+          result.stdout ||
+          message,
+        500
+      );
+    }
+
+    return result;
+  }
+
+  /*
+  -------------------------------------------------------
+  CHECK GIT REPOSITORY
+  -------------------------------------------------------
+  */
+
+  async isRepository(
+    server,
+    directory
+  ) {
+    const result =
+      await this.execute(
+        server,
+        directory,
+        "rev-parse --is-inside-work-tree"
+      );
+
+    return (
+      result.success &&
+      result.stdout.trim() ===
+        "true"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  ESCAPE
+  -------------------------------------------------------
+  */
+
+  escape(value) {
+    return `'${String(
+      value ?? ""
+    ).replace(
+      /'/g,
+      `'\\''`
+    )}'`;
+  }
+}
+
+export default new GitCommandService();
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\services\git-service.js
+############################################################
+
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\sockets\git.socket.js
+############################################################
+
+// git.socket.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\utils\git.utils.js
+############################################################
+
+import AppError from "../../../utils/AppError.js";
+
+/*
+-------------------------------------------------------
+SHELL ARGUMENT ESCAPE
+-------------------------------------------------------
+*/
+
+export function shellEscape(
+  value
+) {
+  if (
+    value === undefined ||
+    value === null
+  ) {
+    return "''";
+  }
+
+  return `'${String(value).replace(
+    /'/g,
+    `'\\''`
+  )}'`;
+}
+
+/*
+-------------------------------------------------------
+VALIDATE BRANCH NAME
+-------------------------------------------------------
+*/
+
+export function validateBranchName(
+  branch
+) {
+  const value =
+    String(branch || "").trim();
+
+  if (!value) {
+    throw new AppError(
+      "Git branch is required.",
+      400
+    );
+  }
+
+  if (
+    value.length > 255
+  ) {
+    throw new AppError(
+      "Git branch name is too long.",
+      400
+    );
+  }
+
+  /*
+  Git ref safety rules.
+
+  Reject:
+  spaces
+  ..
+  ~
+  ^
+  :
+  ?
+  *
+  [
+  backslash
+  control characters
+  */
+
+  if (
+    /[\s~^:?*[\]\\\x00-\x1F\x7F]/.test(
+      value
+    )
+  ) {
+    throw new AppError(
+      "Invalid Git branch name.",
+      400
+    );
+  }
+
+  if (
+    value.includes("..") ||
+    value.includes("@{") ||
+    value.startsWith("/") ||
+    value.endsWith("/") ||
+    value.endsWith(".") ||
+    value.endsWith(".lock") ||
+    value.includes("//")
+  ) {
+    throw new AppError(
+      "Invalid Git branch name.",
+      400
+    );
+  }
+
+  return value;
+}
+
+/*
+-------------------------------------------------------
+VALIDATE COMMIT HASH
+-------------------------------------------------------
+*/
+
+export function validateCommitHash(
+  commitHash
+) {
+  const value =
+    String(
+      commitHash || ""
+    ).trim();
+
+  if (
+    !/^[a-fA-F0-9]{7,64}$/.test(
+      value
+    )
+  ) {
+    throw new AppError(
+      "Invalid Git commit hash.",
+      400
+    );
+  }
+
+  return value;
+}
+
+/*
+-------------------------------------------------------
+VALIDATE REPOSITORY URL
+-------------------------------------------------------
+*/
+
+export function validateRepositoryUrl(
+  repository
+) {
+  const value =
+    String(
+      repository || ""
+    ).trim();
+
+  if (!value) {
+    throw new AppError(
+      "Git repository is required.",
+      400
+    );
+  }
+
+  if (
+    value.length > 2048
+  ) {
+    throw new AppError(
+      "Git repository URL is too long.",
+      400
+    );
+  }
+
+  const httpsRepository =
+    /^https:\/\/[^/\s]+\/.+$/i.test(
+      value
+    );
+
+  const sshRepository =
+    /^git@[^:\s]+:.+$/i.test(
+      value
+    );
+
+  const sshUrlRepository =
+    /^ssh:\/\/.+$/i.test(
+      value
+    );
+
+  if (
+    !httpsRepository &&
+    !sshRepository &&
+    !sshUrlRepository
+  ) {
+    throw new AppError(
+      "Unsupported Git repository URL.",
+      400
+    );
+  }
+
+  return value;
+}
+
+/*
+-------------------------------------------------------
+NORMALIZE REPOSITORY
+-------------------------------------------------------
+*/
+
+export function normalizeRepository(
+  repository
+) {
+  return validateRepositoryUrl(
+    repository
+  ).replace(
+    /\/+$/,
+    ""
+  );
+}
+
+/*
+-------------------------------------------------------
+DETECT PROVIDER
+-------------------------------------------------------
+*/
+
+export function detectGitProvider(
+  repository
+) {
+  const value =
+    String(
+      repository || ""
+    ).toLowerCase();
+
+  if (
+    value.includes(
+      "github.com"
+    )
+  ) {
+    return "github";
+  }
+
+  if (
+    value.includes(
+      "gitlab.com"
+    )
+  ) {
+    return "gitlab";
+  }
+
+  if (
+    value.includes(
+      "bitbucket.org"
+    )
+  ) {
+    return "bitbucket";
+  }
+
+  return "custom";
+}
+
+/*
+-------------------------------------------------------
+MASK REPOSITORY CREDENTIALS
+-------------------------------------------------------
+*/
+
+export function maskRepositoryUrl(
+  repository
+) {
+  const value =
+    String(
+      repository || ""
+    );
+
+  try {
+    const url =
+      new URL(value);
+
+    if (
+      url.username ||
+      url.password
+    ) {
+      url.username =
+        "***";
+
+      url.password =
+        "***";
+    }
+
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\validators\git.validator.js
+############################################################
+
+import Joi from "joi";
+
+/*
+-------------------------------------------------------
+COMMON SCHEMAS
+-------------------------------------------------------
+*/
+
+const objectIdSchema =
+  Joi.string()
+    .hex()
+    .length(24)
+    .required();
+
+const serverIdSchema =
+  objectIdSchema;
+
+const projectIdSchema =
+  objectIdSchema;
+
+const directorySchema =
+  Joi.string()
+    .trim()
+    .min(1)
+    .max(4096)
+    .required();
+
+const branchSchema =
+  Joi.string()
+    .trim()
+    .min(1)
+    .max(255)
+    .required();
+
+const repositorySchema =
+  Joi.string()
+    .trim()
+    .min(1)
+    .max(2048)
+    .required();
+
+const commitHashSchema =
+  Joi.string()
+    .trim()
+    .pattern(
+      /^[a-fA-F0-9]{7,64}$/
+    )
+    .required();
+
+/*
+-------------------------------------------------------
+SERVER PARAMS
+-------------------------------------------------------
+*/
+
+export const serverParamsSchema =
+  Joi.object({
+    serverId:
+      serverIdSchema,
+  });
+
+/*
+-------------------------------------------------------
+PROJECT PARAMS
+-------------------------------------------------------
+*/
+
+export const projectParamsSchema =
+  Joi.object({
+    serverId:
+      serverIdSchema,
+
+    projectId:
+      projectIdSchema,
+  });
+
+/*
+-------------------------------------------------------
+CLONE
+-------------------------------------------------------
+*/
+
+export const cloneSchema =
+  Joi.object({
+    serverId:
+      serverIdSchema,
+
+    repository:
+      repositorySchema,
+
+    directory:
+      directorySchema,
+
+    branch:
+      Joi.string()
+        .trim()
+        .min(1)
+        .max(255)
+        .default("main"),
+
+    credentialId:
+      credentialIdSchema
+        .allow(null),
+  });
+
+/*
+-------------------------------------------------------
+PROJECT ACTION
+-------------------------------------------------------
+*/
+
+export const projectActionSchema =
+  Joi.object({
+    serverId:
+      serverIdSchema,
+
+    projectId:
+      projectIdSchema,
+  });
+
+/*
+-------------------------------------------------------
+CHECKOUT BRANCH
+-------------------------------------------------------
+*/
+
+export const checkoutSchema =
+  Joi.object({
+    serverId:
+      serverIdSchema,
+
+    projectId:
+      projectIdSchema,
+
+    branch:
+      branchSchema,
+  });
+
+/*
+-------------------------------------------------------
+CHECKOUT COMMIT
+-------------------------------------------------------
+*/
+
+export const checkoutCommitSchema =
+  Joi.object({
+    serverId:
+      serverIdSchema,
+
+    projectId:
+      projectIdSchema,
+
+    commitHash:
+      commitHashSchema,
+  });
+
+
+
+  const credentialIdSchema =
+  Joi.string()
+    .hex()
+    .length(24);
+/*
+-------------------------------------------------------
+HISTORY
+-------------------------------------------------------
+*/
+
+export const historySchema =
+  Joi.object({
+    serverId:
+      serverIdSchema,
+
+    projectId:
+      projectIdSchema,
+
+    limit:
+      Joi.number()
+        .integer()
+        .min(1)
+        .max(100)
+        .default(20),
+  });
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git\validators\git-credential.validator.js
+############################################################
+
+import Joi from "joi";
+
+/*
+-------------------------------------------------------
+COMMON
+-------------------------------------------------------
+*/
+
+const credentialIdSchema =
+  Joi.string()
+    .hex()
+    .length(24)
+    .required();
+
+const providerSchema =
+  Joi.string()
+    .valid(
+      "github",
+      "gitlab",
+      "bitbucket",
+      "custom"
+    )
+    .required();
+
+const authTypeSchema =
+  Joi.string()
+    .valid(
+      "token",
+      "ssh"
+    )
+    .default("token");
+
+/*
+-------------------------------------------------------
+CREDENTIAL PARAMS
+-------------------------------------------------------
+*/
+
+export const credentialParamsSchema =
+  Joi.object({
+    credentialId:
+      credentialIdSchema,
+  });
+
+/*
+-------------------------------------------------------
+CREATE CREDENTIAL
+-------------------------------------------------------
+*/
+
+export const createCredentialSchema =
+  Joi.object({
+    name:
+      Joi.string()
+        .trim()
+        .min(1)
+        .max(100)
+        .required(),
+
+    provider:
+      providerSchema,
+
+    authType:
+      authTypeSchema,
+
+    username:
+      Joi.string()
+        .trim()
+        .max(255)
+        .allow("")
+        .default(""),
+
+    secret:
+      Joi.when(
+        "authType",
+        {
+          is:
+            "token",
+
+          then:
+            Joi.string()
+              .min(1)
+              .max(8192)
+              .required(),
+
+          otherwise:
+            Joi.forbidden(),
+        }
+      ),
+
+    sshKey:
+      Joi.when(
+        "authType",
+        {
+          is:
+            "ssh",
+
+          then:
+            Joi.string()
+              .hex()
+              .length(24)
+              .required(),
+
+          otherwise:
+            Joi.forbidden(),
+        }
+      ),
+
+    isDefault:
+      Joi.boolean()
+        .default(false),
+  });
+
+/*
+-------------------------------------------------------
+SET DEFAULT
+-------------------------------------------------------
+*/
+
+export const setDefaultCredentialSchema =
+  Joi.object({
+    credentialId:
+      credentialIdSchema,
+  });
+
+/*
+-------------------------------------------------------
+DELETE CREDENTIAL
+-------------------------------------------------------
+*/
+
+export const deleteCredentialSchema =
+  Joi.object({
+    credentialId:
+      credentialIdSchema,
+  });
+
+######################## END FILE ###########################
+
+
+============================================================
+FOLDER: .\modules\git-credentials
+============================================================
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\constants\git-credentials.constants.js
+############################################################
+
+// git-credentials.constants.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\controllers\git-credentials.controller.js
+############################################################
+
+import gitCredentialService from "../services/git-credentials.service.js";
+import { successResponse } from "../../../utils/response.js";
+
+class GitCredentialController {
+  /**
+   * POST /git-credentials
+   */
+  async create(req, res, next) {
+    try {
+      const credential =
+        await gitCredentialService.create(
+          req.validated,
+          req.user
+        );
+
+      return successResponse(
+        res,
+        credential,
+        "Git credential created successfully.",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /git-credentials
+   */
+  async getAll(req, res, next) {
+    try {
+      const credentials =
+        await gitCredentialService.getAll(
+          req.query
+        );
+
+      return successResponse(
+        res,
+        credentials,
+        "Git credentials fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /git-credentials/:id
+   */
+  async getById(req, res, next) {
+    try {
+      const credential =
+        await gitCredentialService.getById(
+          req.params.id
+        );
+
+      return successResponse(
+        res,
+        credential,
+        "Git credential fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /git-credentials/provider/:provider
+   */
+  async getByProvider(req, res, next) {
+    try {
+      const credentials =
+        await gitCredentialService.getByProvider(
+          req.params.provider
+        );
+
+      return successResponse(
+        res,
+        credentials,
+        "Git credentials fetched successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * PUT /git-credentials/:id
+   */
+  async update(req, res, next) {
+    try {
+      const credential =
+        await gitCredentialService.update(
+          req.params.id,
+          req.validated
+        );
+
+      return successResponse(
+        res,
+        credential,
+        "Git credential updated successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * DELETE /git-credentials/:id
+   */
+  async delete(req, res, next) {
+    try {
+      await gitCredentialService.delete(
+        req.params.id
+      );
+
+      return successResponse(
+        res,
+        null,
+        "Git credential deleted successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new GitCredentialController();
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\events\git-credentials.events.js
+############################################################
+
+// git-credentials.events.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\helpers\git-credentials.helpers.js
+############################################################
+
+// git-credentials.helpers.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\index.js
+############################################################
+
+export { default as controller } from "./controllers/git-credentials.controller.js";
+export { default as service } from "./services/git-credentials.service.js";
+export { default as repository } from "./repositories/git-credentials.repository.js";
+
+import routes from "./routes/git-credentials.routes.js";
+
+export default routes;
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\repositories\git-credentials.repository.js
+############################################################
+
+import GitCredential from "../../../models/GitCredential.js";
+
+class GitCredentialRepository {
+  /**
+   * Create Git Credential
+   */
+  async create(data) {
+    return GitCredential.create(data);
+  }
+
+  /**
+   * Find By ID
+   */
+  async findById(id) {
+    return GitCredential.findById(id);
+  }
+
+  /**
+   * Find By Name
+   */
+  async findByName(name) {
+    return GitCredential.findOne({
+      name,
+    });
+  }
+
+  /**
+   * Find All
+   */
+  async findAll(filter = {}) {
+    return GitCredential.find(filter)
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+  /**
+   * Find By Provider
+   */
+  async findByProvider(provider) {
+    return GitCredential.find({
+      provider,
+    }).sort({
+      createdAt: -1,
+    });
+  }
+
+  /**
+   * Update
+   */
+  async update(id, data) {
+    return GitCredential.findByIdAndUpdate(
+      id,
+      data,
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+  }
+
+  /**
+   * Delete
+   */
+  async delete(id) {
+    return GitCredential.findByIdAndDelete(id);
+  }
+
+  /**
+   * Exists
+   */
+  async exists(id) {
+    return GitCredential.exists({
+      _id: id,
+    });
+  }
+
+  /**
+   * Count
+   */
+  async count(filter = {}) {
+    return GitCredential.countDocuments(
+      filter
+    );
+  }
+
+  /**
+   * Get Credential With Token
+   *
+   * encryptedToken uses select:false in model.
+   */
+  async findByIdWithToken(id) {
+    return GitCredential.findById(id)
+      .select("+encryptedToken");
+  }
+}
+
+export default new GitCredentialRepository();
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\routes\git-credentials.routes.js
+############################################################
+
+import { Router } from "express";
+
+import gitCredentialController from "../controllers/git-credentials.controller.js";
+
+import auth from "../../../middleware/auth.js";
+import validate from "../../../middleware/validate.js";
+
+import {
+  createGitCredentialSchema,
+  updateGitCredentialSchema,
+} from "../validators/git-credentials.validator.js";
+
+const router = Router();
+
+/*
+|--------------------------------------------------------------------------
+| Git Credential Routes
+|--------------------------------------------------------------------------
+*/
+
+router.post(
+  "/",
+  auth,
+  validate(createGitCredentialSchema),
+  gitCredentialController.create
+);
+
+router.get(
+  "/",
+  auth,
+  gitCredentialController.getAll
+);
+
+router.get(
+  "/provider/:provider",
+  auth,
+  gitCredentialController.getByProvider
+);
+
+router.get(
+  "/:id",
+  auth,
+  gitCredentialController.getById
+);
+
+router.put(
+  "/:id",
+  auth,
+  validate(updateGitCredentialSchema),
+  gitCredentialController.update
+);
+
+router.delete(
+  "/:id",
+  auth,
+  gitCredentialController.delete
+);
+
+export default router;
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\services\git-credentials.service.js
+############################################################
+
+import gitCredentialRepository from "../repositories/git-credentials.repository.js";
+import Project from "../../../models/Project.js";
+
+import { encrypt } from "../../../utils/crypto.js";
+import AppError from "../../../utils/AppError.js";
+
+class GitCredentialService {
+  /**
+   * Create Credential
+   */
+ async create(
+  data,
+  currentUser
+) {
+  let encrypted = {};
+
+  /*
+  -------------------------------------------------------
+  TOKEN AUTHENTICATION
+  -------------------------------------------------------
+  */
+
+  if (
+    data.authType ===
+      "token" ||
+    !data.authType
+  ) {
+    if (!data.secret) {
+      throw new AppError(
+        "Git token is required.",
+        400
+      );
+    }
+
+    encrypted =
+      gitEncryptionService.encrypt(
+        data.secret
+      );
+  }
+
+  /*
+  -------------------------------------------------------
+  SSH AUTHENTICATION
+  -------------------------------------------------------
+  */
+
+  if (
+    data.authType ===
+    "ssh"
+  ) {
+    if (!data.sshKey) {
+      throw new AppError(
+        "SSH key is required.",
+        400
+      );
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CLEAR EXISTING DEFAULT
+  -------------------------------------------------------
+  */
+
+  if (data.isDefault) {
+    await gitCredentialRepository.clearDefault(
+      currentUser._id,
+      data.provider
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  CREATE CREDENTIAL
+  -------------------------------------------------------
+  */
+
+  const credential =
+    await gitCredentialRepository.create({
+      user:
+        currentUser._id,
+
+      name:
+        data.name,
+
+      provider:
+        data.provider,
+
+      authType:
+        data.authType ||
+        "token",
+
+      username:
+        data.username ||
+        "",
+
+      sshKey:
+        data.authType ===
+        "ssh"
+          ? data.sshKey
+          : null,
+
+      ...encrypted,
+
+      isDefault:
+        data.isDefault ||
+        false,
+    });
+
+  return this.sanitize(
+    credential
+  );
+}
+  /**
+   * Get All Credentials
+   */
+  async getAll(filter = {}) {
+    return gitCredentialRepository.findAll(
+      filter
+    );
+  }
+
+  /**
+   * Get Credential
+   */
+  async getById(id) {
+    const credential =
+      await gitCredentialRepository.findById(
+        id
+      );
+
+    if (!credential) {
+      throw new AppError(
+        "Git credential not found.",
+        404
+      );
+    }
+
+    return credential;
+  }
+
+  /**
+   * Get Credentials By Provider
+   */
+  async getByProvider(provider) {
+    return gitCredentialRepository.findByProvider(
+      provider
+    );
+  }
+
+  /**
+   * Update Credential
+   */
+  async update(id, data) {
+    const credential = await this.getById(id);
+
+    const authType =
+      data.authType || credential.authType;
+
+    if (
+      authType === "token" &&
+      typeof data.token === "string" &&
+      data.token.trim() !== ""
+    ) {
+      data.encryptedToken = encrypt(
+        data.token
+      );
+    }
+
+    if (
+      authType === "ssh" &&
+      data.sshKey === null
+    ) {
+      throw new AppError(
+        "SSH key is required for SSH authentication.",
+        400
+      );
+    }
+
+    delete data.token;
+
+    return gitCredentialRepository.update(
+      id,
+      data
+    );
+  }
+
+  /**
+   * Delete Credential
+   */
+  async delete(id) {
+    await this.getById(id);
+
+    const project = await Project.findOne({
+      gitCredential: id,
+      isDeleted: false,
+    });
+
+    if (project) {
+      throw new AppError(
+        "Git credential is currently used by a project.",
+        409
+      );
+    }
+
+    return gitCredentialRepository.delete(id);
+  }
+}
+
+export default new GitCredentialService();
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\sockets\git-credentials.socket.js
+############################################################
+
+// git-credentials.socket.js
+
+export default {};
+
+######################## END FILE ###########################
+
+
+
+############################################################
+FILE: H:\forgepanel\backend\modules\git-credentials\validators\git-credentials.validator.js
+############################################################
+
+import Joi from "joi";
+
+export const createGitCredentialSchema =
+  Joi.object({
+    name: Joi.string()
+      .trim()
+      .max(100)
+      .required(),
+
+    provider: Joi.string()
+      .valid(
+        "github",
+        "gitlab",
+        "bitbucket"
+      )
+      .required(),
+
+    authType: Joi.string()
+      .valid(
+        "token",
+        "ssh"
+      )
+      .default("token"),
+
+    username: Joi.string()
+      .trim()
+      .allow(""),
+
+    token: Joi.string()
+      .allow(""),
+
+    sshKey: Joi.string()
+      .hex()
+      .length(24)
+      .allow(null),
+  })
+  .when(
+    Joi.object({
+      authType: Joi.valid("token"),
+    }).unknown(),
+    {
+      then: Joi.object({
+        token: Joi.string()
+          .trim()
+          .required(),
+      }),
+    }
+  )
+  .when(
+    Joi.object({
+      authType: Joi.valid("ssh"),
+    }).unknown(),
+    {
+      then: Joi.object({
+        sshKey: Joi.string()
+          .hex()
+          .length(24)
+          .required(),
+      }),
+    }
+  );
+
+export const updateGitCredentialSchema =
+  Joi.object({
+    name: Joi.string()
+      .trim()
+      .max(100),
+
+    provider: Joi.string()
+      .valid(
+        "github",
+        "gitlab",
+        "bitbucket"
+      ),
+
+    authType: Joi.string()
+      .valid(
+        "token",
+        "ssh"
+      ),
+
+    username: Joi.string()
+      .trim()
+      .allow(""),
+
+    token: Joi.string()
+      .trim()
+      .allow(""),
+
+    sshKey: Joi.string()
+      .hex()
+      .length(24)
+      .allow(null),
+  })
+  .min(1);
+
+######################## END FILE ###########################
+

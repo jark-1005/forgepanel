@@ -1,0 +1,407 @@
+﻿
+import deploymentLogService from "../../../modules/deployments/services/deployment-log.service.js";
+
+import {
+  cloneDiagnosticValue,
+} from "./deployment-error-diagnostics.js";
+/* -------------------------------------------------------
+ * DEPLOYMENT EXECUTION PERSISTENCE
+ * ----------------------------------------------------- */
+
+class DeploymentExecutionPersistence {
+  /* -------------------------------------------------------
+   * PERSIST EXECUTION
+   * ----------------------------------------------------- */
+
+  async persist({
+    deploymentId,
+    projectId,
+    serverId,
+    execution,
+  }) {
+    this.assertPersistenceContext({
+      deploymentId,
+      projectId,
+      serverId,
+    });
+
+    if (
+      !execution ||
+      typeof execution.result !==
+        "function"
+    ) {
+      throw new TypeError(
+        "Deployment execution persistence requires a valid deployment execution."
+      );
+    }
+
+    const executionResult =
+      execution.result();
+
+    await this.persistExecutionSteps({
+      deploymentId,
+      projectId,
+      serverId,
+      steps:
+        executionResult.steps,
+    });
+
+    await this.persistExecutionSummary({
+      deploymentId,
+      projectId,
+      serverId,
+      executionResult,
+    });
+
+    return executionResult;
+  }
+
+  /* -------------------------------------------------------
+   * ASSERT PERSISTENCE CONTEXT
+   * ----------------------------------------------------- */
+
+  assertPersistenceContext({
+    deploymentId,
+    projectId,
+    serverId,
+  }) {
+    if (!deploymentId) {
+      throw new TypeError(
+        "Deployment execution persistence requires a deployment ID."
+      );
+    }
+
+    if (!projectId) {
+      throw new TypeError(
+        "Deployment execution persistence requires a project ID."
+      );
+    }
+
+    if (!serverId) {
+      throw new TypeError(
+        "Deployment execution persistence requires a server ID."
+      );
+    }
+  }
+
+  /* -------------------------------------------------------
+   * PERSIST EXECUTION SUMMARY
+   * ----------------------------------------------------- */
+
+  async persistExecutionSummary({
+    deploymentId,
+    projectId,
+    serverId,
+    executionResult,
+  }) {
+    return deploymentLogService.create(
+      deploymentId,
+      projectId,
+      serverId,
+      {
+        level:
+          this.resolveExecutionLevel(
+            executionResult.status
+          ),
+
+        step:
+          "ORCHESTRATION",
+
+        message:
+          this.resolveExecutionMessage(
+            executionResult.status
+          ),
+
+        metadata: {
+          type:
+            "deployment-execution",
+
+          status:
+            executionResult.status,
+
+          strategy:
+            executionResult.strategy,
+
+          startedAt:
+            executionResult.startedAt,
+
+          finishedAt:
+            executionResult.finishedAt,
+
+          durationMs:
+            executionResult.durationMs,
+        },
+      }
+    );
+  }
+
+  /* -------------------------------------------------------
+   * PERSIST EXECUTION STEPS
+   * ----------------------------------------------------- */
+
+  async persistExecutionSteps({
+    deploymentId,
+    projectId,
+    serverId,
+    steps,
+  }) {
+    if (!Array.isArray(steps)) {
+      return [];
+    }
+
+    const persistedSteps = [];
+
+    for (
+      const step of
+      steps
+    ) {
+      const persistedStep =
+        await this.persistExecutionStep({
+          deploymentId,
+          projectId,
+          serverId,
+          step,
+        });
+
+      persistedSteps.push(
+        persistedStep
+      );
+    }
+
+    return persistedSteps;
+  }
+
+  /* -------------------------------------------------------
+   * PERSIST EXECUTION STEP
+   * ----------------------------------------------------- */
+
+  async persistExecutionStep({
+    deploymentId,
+    projectId,
+    serverId,
+    step,
+  }) {
+    if (
+      !step ||
+      typeof step !==
+        "object"
+    ) {
+      throw new TypeError(
+        "Deployment execution persistence requires a valid execution step."
+      );
+    }
+
+    return deploymentLogService.create(
+      deploymentId,
+      projectId,
+      serverId,
+      {
+        level:
+          this.resolveStepLevel(
+            step.status
+          ),
+
+        step:
+          String(
+            step.name ??
+            "UNKNOWN"
+          )
+            .trim()
+            .toUpperCase(),
+
+        message:
+          this.resolveStepMessage(
+            step
+          ),
+
+        metadata:
+          this.createStepMetadata(
+            step
+          ),
+      }
+    );
+  }
+
+  /* -------------------------------------------------------
+   * CREATE STEP METADATA
+   * ----------------------------------------------------- */
+
+  /* -------------------------------------------------------
+   * CREATE STEP METADATA
+   * ----------------------------------------------------- */
+
+  createStepMetadata(
+    step
+  ) {
+    const metadata = {
+      type:
+        "deployment-execution-step",
+
+      status:
+        step.status ??
+        null,
+
+      startedAt:
+        step.startedAt ??
+        null,
+
+      finishedAt:
+        step.finishedAt ??
+        null,
+
+      durationMs:
+        step.durationMs ??
+        0,
+    };
+
+    if (
+      step.result !==
+      undefined
+    ) {
+      const projectedResult =
+        cloneDiagnosticValue(
+          step.result
+        );
+
+      if (
+        projectedResult !==
+        undefined
+      ) {
+        metadata.result =
+          projectedResult;
+      }
+    }
+
+    if (
+      step.error !==
+      undefined
+    ) {
+      const projectedError =
+        cloneDiagnosticValue(
+          step.error
+        );
+
+      if (
+        projectedError !==
+        undefined
+      ) {
+        metadata.error =
+          projectedError;
+      }
+    }
+
+    return metadata;
+  }
+  /* -------------------------------------------------------
+   * RESOLVE EXECUTION LEVEL
+   * ----------------------------------------------------- */
+
+  resolveExecutionLevel(
+    status
+  ) {
+    if (
+      status ===
+      "success"
+    ) {
+      return "success";
+    }
+
+    if (
+      status ===
+      "failed"
+    ) {
+      return "error";
+    }
+
+    return "info";
+  }
+
+  /* -------------------------------------------------------
+   * RESOLVE STEP LEVEL
+   * ----------------------------------------------------- */
+
+  resolveStepLevel(
+    status
+  ) {
+    if (
+      status ===
+      "success"
+    ) {
+      return "success";
+    }
+
+    if (
+      status ===
+      "failed"
+    ) {
+      return "error";
+    }
+
+    return "info";
+  }
+
+  /* -------------------------------------------------------
+   * RESOLVE EXECUTION MESSAGE
+   * ----------------------------------------------------- */
+
+  resolveExecutionMessage(
+    status
+  ) {
+    if (
+      status ===
+      "success"
+    ) {
+      return "Deployment orchestration completed successfully.";
+    }
+
+    if (
+      status ===
+      "failed"
+    ) {
+      return "Deployment orchestration failed.";
+    }
+
+    return "Deployment orchestration execution recorded.";
+  }
+
+  /* -------------------------------------------------------
+   * RESOLVE STEP MESSAGE
+   * ----------------------------------------------------- */
+
+  resolveStepMessage(
+    step
+  ) {
+    const stepName =
+      String(
+        step.name ??
+        "UNKNOWN"
+      )
+        .trim()
+        .toUpperCase();
+
+    if (
+      step.status ===
+      "success"
+    ) {
+      return `${stepName} deployment step completed successfully.`;
+    }
+
+    if (
+      step.status ===
+      "failed"
+    ) {
+      return `${stepName} deployment step failed.`;
+    }
+
+    return `${stepName} deployment step recorded.`;
+  }
+}
+
+const deploymentExecutionPersistence =
+  new DeploymentExecutionPersistence();
+
+export {
+  DeploymentExecutionPersistence,
+};
+
+export default deploymentExecutionPersistence;

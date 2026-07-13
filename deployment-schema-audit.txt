@@ -1,0 +1,4320 @@
+
+
+============================================================
+FILE: .\models\Deployment.js
+============================================================
+
+import mongoose from "mongoose";
+
+const deploymentSchema = new mongoose.Schema(
+  {
+
+    deploymentNumber: {
+  type: Number,
+  required: true,
+},
+trigger: {
+  type: String,
+  enum: [
+    "manual",
+    "auto",
+    "webhook",
+    "scheduler"
+  ],
+  default: "manual",
+},
+environmentSnapshot: [
+  {
+    key: String,
+    value: String,
+  },
+],
+rollbackDeployment: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "Deployment",
+  default: null,
+},
+rollbackBackup: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "Backup",
+  default: null,
+},
+recoveryAttempted: {
+  type: Boolean,
+  default: false,
+},
+
+recoverySuccessful: {
+  type: Boolean,
+  default: false,
+},
+
+recoveryErrorMessage: {
+  type: String,
+  default: "",
+},
+previousDeployment: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "Deployment",
+  default: null,
+},
+
+isCurrent: {
+  type: Boolean,
+  default: false,
+},
+preDeploymentBackup: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "Backup",
+  default: null,
+},
+locked: {
+  type: Boolean,
+  default: false,
+},
+buildDirectory: {
+  type: String,
+  default: "",
+},
+
+publishDirectory: {
+  type: String,
+  default: "",
+},
+cpuUsage: {
+  type: Number,
+  default: 0,
+},
+
+memoryUsage: {
+  type: Number,
+  default: 0,
+},
+    /* -------------------------------------------------------
+     * RELATIONSHIPS
+     * ----------------------------------------------------- */
+
+    project: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      required: true,
+   
+    },
+
+    server: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Server",
+      required: true,
+     
+    },
+
+    triggeredBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+
+    /* -------------------------------------------------------
+     * SOURCE
+     * ----------------------------------------------------- */
+
+    source: {
+      type: String,
+      enum: [
+        "manual",
+        "github",
+        "gitlab",
+        "bitbucket",
+        "webhook",
+        "api",
+      ],
+      default: "manual",
+    },
+
+    repository: {
+      type: String,
+      default: "",
+    },
+
+    branch: {
+      type: String,
+      default: "main",
+    },
+
+    commitHash: {
+      type: String,
+      default: "",
+    },
+
+    commitMessage: {
+      type: String,
+      default: "",
+    },
+
+    commitAuthor: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * COMMANDS
+     * ----------------------------------------------------- */
+
+    installCommand: {
+      type: String,
+      default: "",
+    },
+
+    buildCommand: {
+      type: String,
+      default: "",
+    },
+
+    startCommand: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * STATUS
+     * ----------------------------------------------------- */
+
+    status: {
+      type: String,
+      enum: [
+        "queued",
+        "pending",
+        "running",
+        "success",
+        "failed",
+        "cancelled",
+      ],
+      default: "queued",
+      
+    },
+
+    exitCode: {
+      type: Number,
+      default: null,
+    },
+
+    duration: {
+      type: Number,
+      default: 0,
+    },
+
+    startedAt: Date,
+
+    finishedAt: Date,
+
+    /* -------------------------------------------------------
+     * DEPLOYMENT
+     * ----------------------------------------------------- */
+
+    deploymentMethod: {
+      type: String,
+      enum: [
+        "pm2",
+        "static",
+        "docker",
+        "docker-compose",
+        "systemd",
+      ],
+      default: "pm2",
+    },
+processName: {
+  type: String,
+  default: "",
+},
+
+healthCheckUrl: {
+  type: String,
+  default: "",
+},
+
+healthCheckInterval: {
+  type: Number,
+  default: 5,
+},
+
+healthCheckRetries: {
+  type: Number,
+  default: 3,
+},
+
+healthStatus: {
+  type: String,
+  enum: [
+    "pending",
+    "checking",
+    "healthy",
+    "unhealthy",
+    "skipped",
+  ],
+  default: "pending",
+},
+    deployedPath: {
+      type: String,
+      default: "",
+    },
+
+    rollbackAvailable: {
+      type: Boolean,
+      default: false,
+    },
+
+    /* -------------------------------------------------------
+     * ERROR
+     * ----------------------------------------------------- */
+
+    errorMessage: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * SOFT DELETE
+     * ----------------------------------------------------- */
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+/* -------------------------------------------------------
+ * INDEXES
+ * ----------------------------------------------------- */
+
+deploymentSchema.index({ deploymentNumber: 1 }, { unique: true });
+
+deploymentSchema.index({ project: 1 });
+/*
+-------------------------------------------------------
+ONE CURRENT DEPLOYMENT PER PROJECT
+-------------------------------------------------------
+*/
+
+deploymentSchema.index(
+  {
+    project: 1,
+  },
+  {
+    unique: true,
+
+    partialFilterExpression: {
+      isCurrent: true,
+
+      isDeleted: false,
+    },
+
+    name:
+      "unique_current_deployment_per_project",
+  }
+);
+deploymentSchema.index({ server: 1 });
+
+deploymentSchema.index({ triggeredBy: 1 });
+
+deploymentSchema.index({ status: 1 });
+
+deploymentSchema.index({
+  project: 1,
+  status: 1,
+  createdAt: -1,
+});
+
+deploymentSchema.index({
+  server: 1,
+  status: 1,
+});
+
+deploymentSchema.index({
+  createdAt: -1,
+});
+/* -------------------------------------------------------
+ * VIRTUALS
+ * ----------------------------------------------------- */
+
+deploymentSchema.virtual("deploymentLogs", {
+  ref: "DeploymentLog",
+  localField: "_id",
+  foreignField: "deployment",
+});
+
+deploymentSchema.set("toJSON", {
+  virtuals: true,
+});
+
+export default mongoose.model("Deployment", deploymentSchema);
+
+============================ END ============================
+
+
+============================================================
+FILE: .\models\Project.js
+============================================================
+
+import mongoose from "mongoose";
+
+const projectSchema = new mongoose.Schema(
+  {
+    /* -------------------------------------------------------
+     * BASIC INFORMATION
+     * ----------------------------------------------------- */
+
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      unique: true,
+      maxlength: 100,
+    },
+
+    slug: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+  
+    },
+
+    description: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * OWNER & SERVER
+     * ----------------------------------------------------- */
+
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+   
+    },
+
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+
+    server: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Server",
+      required: true,
+   
+    },
+
+    /* -------------------------------------------------------
+     * SOURCE CODE
+     * ----------------------------------------------------- */
+
+    repository: {
+      type: String,
+      default: "",
+    },
+
+    branch: {
+      type: String,
+      default: "main",
+    },
+
+    gitProvider: {
+      type: String,
+      enum: [
+        "github",
+        "gitlab",
+        "bitbucket",
+        "local",
+        "other",
+      ],
+      default: "github",
+    },
+    gitCredential: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "GitCredential",
+  default: null,
+},
+
+deploymentStrategy: {
+    type: String,
+    enum: [
+        "rolling",
+        "recreate",
+        "blue-green"
+    ],
+    default: "rolling"
+},
+lastBuildStatus: {
+    type: String,
+    enum: [
+        "success",
+        "failed",
+        "pending"
+    ],
+    default: "pending"
+},
+lastCommitHash: {
+    type: String,
+    default: ""
+},
+
+lastCommitMessage: {
+    type: String,
+    default: ""
+},
+icon: {
+    type: String,
+    default: ""
+},
+
+favorite: {
+    type: Boolean,
+    default: false,
+},
+archived: {
+    type: Boolean,
+    default: false,
+},
+    autoDeploy: {
+      type: Boolean,
+      default: false,
+    },
+webhookSecret: {
+  type: String,
+  default: "",
+  select: false,
+},
+    /* -------------------------------------------------------
+     * FRAMEWORK
+     * ----------------------------------------------------- */
+
+    framework: {
+      type: String,
+      enum: [
+        "react",
+        "vite",
+        "next",
+        "node",
+        "express",
+        "nestjs",
+        "python",
+        "django",
+        "flask",
+        "docker",
+        "static",
+        "other",
+      ],
+      default: "node",
+    },
+
+    runtime: {
+      type: String,
+      default: "node",
+    },
+
+    nodeVersion: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * COMMANDS
+     * ----------------------------------------------------- */
+
+    installCommand: {
+      type: String,
+      default: "npm install",
+    },
+
+    buildCommand: {
+      type: String,
+      default: "",
+    },
+
+    startCommand: {
+      type: String,
+      default: "npm start",
+    },
+
+    workingDirectory: {
+      type: String,
+      required: true,
+    },
+
+    /* -------------------------------------------------------
+     * NETWORK
+     * ----------------------------------------------------- */
+
+    port: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 65535,
+    },
+
+    pm2Name: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+
+    /* -------------------------------------------------------
+     * HEALTH
+     * ----------------------------------------------------- */
+
+    healthCheckUrl: {
+      type: String,
+      default: "",
+    },
+
+    healthCheckInterval: {
+      type: Number,
+      default: 60,
+    },
+
+    autoRestart: {
+      type: Boolean,
+      default: true,
+    },
+
+    /* -------------------------------------------------------
+     * STATUS
+     * ----------------------------------------------------- */
+
+    status: {
+      type: String,
+      enum: [
+        "running",
+        "stopped",
+        "building",
+        "deploying",
+        "offline",
+        "errored",
+      ],
+      default: "offline",
+  
+    },
+
+    lastDeployment: {
+      type: Date,
+    },
+
+    /* -------------------------------------------------------
+     * NOTES
+     * ----------------------------------------------------- */
+
+    tags: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+deploymentPath: {
+  type: String,
+  required: true,
+},
+
+repositoryVisibility: {
+  type: String,
+  enum: ["public", "private"],
+  default: "private",
+},
+protectedBranch: {
+  type: Boolean,
+  default: false,
+},
+publishDirectory: {
+  type: String,
+  default: "dist",
+},
+deploymentType: {
+  type: String,
+  enum: [
+    "pm2",
+    "docker",
+    "static",
+    "python",
+  ],
+  default: "pm2",
+},
+    notes: {
+      type: String,
+      default: "",
+    },
+lastSuccessfulDeployment: Date,
+deploymentLocked: {
+  type: Boolean,
+  default: false,
+},
+    /* -------------------------------------------------------
+     * SOFT DELETE
+     * ----------------------------------------------------- */
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+/* -------------------------------------------------------
+ * INDEXES
+ * ----------------------------------------------------- */
+
+
+
+projectSchema.index({ server: 1 });
+
+projectSchema.index({ createdBy: 1 });
+
+projectSchema.index({ status: 1 });
+
+projectSchema.index({
+  server: 1,
+  status: 1,
+  isDeleted: 1,
+});
+
+projectSchema.index({
+  createdAt: -1,
+});
+/* -------------------------------------------------------
+ * VIRTUALS
+ * ----------------------------------------------------- */
+
+projectSchema.virtual("deployments", {
+  ref: "Deployment",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("domains", {
+  ref: "Domain",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("environment", {
+  ref: "Environment",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("backups", {
+  ref: "Backup",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("cronJobs", {
+  ref: "CronJob",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("databases", {
+  ref: "Database",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("volumes", {
+  ref: "Volume",
+  localField: "_id",
+  foreignField: "project",
+});
+
+/* -------------------------------------------------------
+ * MIDDLEWARE
+ * ----------------------------------------------------- */
+
+projectSchema.pre("save", function (next) {
+  if (this.slug) {
+    this.slug = this.slug.toLowerCase().trim();
+  }
+
+  next();
+});
+
+projectSchema.set("toJSON", {
+  virtuals: true,
+});
+
+export default mongoose.model("Project", projectSchema);
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\engine\deployment.engine.js
+============================================================
+
+import sshPool from "../../../integrations/ssh/ssh.pool.js";
+
+import deploymentLogService from "../services/deployment-log.service.js";
+
+class DeploymentEngine {
+  /*
+  -------------------------------------------------------
+  EXECUTE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async execute(
+    project,
+    server,
+    deployment
+  ) {
+    const ssh =
+      await sshPool.get(server);
+
+    const results = [];
+
+    try {
+      await deploymentLogService.info(
+        deployment._id,
+        project._id,
+        server._id,
+        `Deployment #${deployment.deploymentNumber} started.`
+      );
+
+      /*
+      -------------------------------------------------------
+      VALIDATE SNAPSHOT
+      -------------------------------------------------------
+      */
+
+      this.validateSnapshot(
+        deployment
+      );
+
+      /*
+      -------------------------------------------------------
+      PREPARE DEPLOYMENT DIRECTORY
+      -------------------------------------------------------
+      */
+
+      await this.runCommand(
+        ssh,
+        project,
+        server,
+        deployment,
+        `mkdir -p "${this.escapeDoubleQuoted(
+          deployment.deployedPath
+        )}"`,
+        results,
+        "prepare"
+      );
+
+      /*
+      -------------------------------------------------------
+      SOURCE CODE
+      -------------------------------------------------------
+      */
+
+      if (
+        deployment.repository &&
+        deployment.repository.trim()
+      ) {
+        await this.deployRepository(
+          ssh,
+          project,
+          server,
+          deployment,
+          results
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      ENVIRONMENT VARIABLES
+      -------------------------------------------------------
+      */
+
+      await this.writeEnvironment(
+        ssh,
+        project,
+        server,
+        deployment,
+        results
+      );
+
+      /*
+      -------------------------------------------------------
+      INSTALL DEPENDENCIES
+      -------------------------------------------------------
+      */
+
+      if (
+        deployment.installCommand &&
+        deployment.installCommand.trim()
+      ) {
+        await this.runInDeployment(
+          ssh,
+          project,
+          server,
+          deployment,
+          deployment.installCommand,
+          results,
+          "install"
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      BUILD PROJECT
+      -------------------------------------------------------
+      */
+
+      if (
+        deployment.buildCommand &&
+        deployment.buildCommand.trim()
+      ) {
+        await this.runInDeployment(
+          ssh,
+          project,
+          server,
+          deployment,
+          deployment.buildCommand,
+          results,
+          "build"
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      START APPLICATION
+      -------------------------------------------------------
+      */
+
+switch (
+  deployment.deploymentMethod
+) {
+  case "pm2":
+    await this.deployPM2(
+      ssh,
+      project,
+      server,
+      deployment,
+      results
+    );
+    break;
+
+  case "static":
+    await this.deployStatic(
+      ssh,
+      project,
+      server,
+      deployment,
+      results
+    );
+    break;
+
+  case "python":
+    await this.deployPython(
+      ssh,
+      project,
+      server,
+      deployment,
+      results
+    );
+    break;
+
+  default:
+    throw new Error(
+      `Unsupported deployment method: ${deployment.deploymentMethod}`
+    );
+}
+
+/*
+-------------------------------------------------------
+HEALTH CHECK
+-------------------------------------------------------
+*/
+
+await this.healthCheck(
+  ssh,
+  project,
+  server,
+  deployment,
+  results
+);
+
+/*
+-------------------------------------------------------
+SUCCESS LOG
+-------------------------------------------------------
+*/
+
+await deploymentLogService.success(
+  deployment._id,
+  project._id,
+  server._id,
+  `Deployment #${deployment.deploymentNumber} completed successfully.`
+);
+      return results;
+    } catch (error) {
+      await deploymentLogService.error(
+        deployment._id,
+        project._id,
+        server._id,
+        error.message ||
+          "Deployment execution failed."
+      );
+
+      throw error;
+    } finally {
+      sshPool.release(
+        server._id
+      );
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  VALIDATE SNAPSHOT
+  -------------------------------------------------------
+  */
+
+validateSnapshot(deployment) {
+  if (
+    !deployment.deployedPath ||
+    !deployment.deployedPath.trim()
+  ) {
+    throw new Error(
+      "Deployment path is missing from deployment snapshot."
+    );
+  }
+
+  if (
+    !deployment.deploymentMethod
+  ) {
+    throw new Error(
+      "Deployment method is missing from deployment snapshot."
+    );
+  }
+
+  const supportedMethods = [
+    "pm2",
+    "static",
+    "python",
+  ];
+
+  if (
+    !supportedMethods.includes(
+      deployment.deploymentMethod
+    )
+  ) {
+    throw new Error(
+      `Unsupported deployment method: ${deployment.deploymentMethod}`
+    );
+  }
+}
+
+  /*
+  -------------------------------------------------------
+  DEPLOY REPOSITORY
+  -------------------------------------------------------
+  */
+
+  async deployRepository(
+    ssh,
+    project,
+    server,
+    deployment,
+    results
+  ) {
+    const repository =
+      this.escapeDoubleQuoted(
+        deployment.repository
+      );
+
+    const branch =
+      this.escapeDoubleQuoted(
+        deployment.branch ||
+          "main"
+      );
+
+    const deploymentPath =
+      this.escapeDoubleQuoted(
+        deployment.deployedPath
+      );
+
+    const gitDirectory =
+      `${deploymentPath}/.git`;
+
+    const command = `
+      if [ -d "${gitDirectory}" ]; then
+        cd "${deploymentPath}" &&
+        git fetch origin &&
+        git checkout "${branch}" &&
+        git reset --hard "origin/${branch}"
+      else
+        rm -rf "${deploymentPath}" &&
+        git clone --branch "${branch}" "${repository}" "${deploymentPath}"
+      fi
+    `;
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      command,
+      results,
+      "repository"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  WRITE ENVIRONMENT VARIABLES
+  -------------------------------------------------------
+  */
+
+  async writeEnvironment(
+    ssh,
+    project,
+    server,
+    deployment,
+    results
+  ) {
+    if (
+      !Array.isArray(
+        deployment.environmentSnapshot
+      ) ||
+      deployment.environmentSnapshot
+        .length === 0
+    ) {
+      return;
+    }
+
+    const environmentContent =
+      deployment.environmentSnapshot
+        .filter(
+          (environment) =>
+            environment?.key
+        )
+        .map(
+          (environment) =>
+            `${environment.key}=${this.escapeEnvValue(
+              environment.value
+            )}`
+        )
+        .join("\n");
+
+    if (!environmentContent) {
+      return;
+    }
+
+    const encodedContent =
+      Buffer.from(
+        `${environmentContent}\n`,
+        "utf8"
+      ).toString("base64");
+
+    const deploymentPath =
+      this.escapeDoubleQuoted(
+        deployment.deployedPath
+      );
+
+    const command = `
+      echo "${encodedContent}" |
+      base64 -d >
+      "${deploymentPath}/.env"
+    `;
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      command,
+      results,
+      "prepare"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  PM2 DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+ async deployPM2(
+  ssh,
+  project,
+  server,
+  deployment,
+  results
+) {
+  if (
+    !deployment.processName ||
+    !deployment.processName.trim()
+  ) {
+    throw new Error(
+      "PM2 process name is missing from deployment snapshot."
+    );
+  }
+
+  if (
+    !deployment.startCommand ||
+    !deployment.startCommand.trim()
+  ) {
+    throw new Error(
+      "Start command is required for PM2 deployment."
+    );
+  }
+
+  const processName =
+    this.escapeDoubleQuoted(
+      deployment.processName
+    );
+
+  const startCommand =
+    deployment.startCommand.trim();
+
+  const deploymentPath =
+    this.escapeDoubleQuoted(
+      deployment.deployedPath
+    );
+
+  const command = `
+    cd "${deploymentPath}" &&
+    if pm2 describe "${processName}" >/dev/null 2>&1; then
+      pm2 restart "${processName}" --update-env
+    else
+      pm2 start ${startCommand} --name "${processName}"
+    fi &&
+    pm2 save
+  `;
+
+  await this.runCommand(
+    ssh,
+    project,
+    server,
+    deployment,
+    command,
+    results,
+    "start"
+  );
+}
+  /*
+  -------------------------------------------------------
+  STATIC DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async deployStatic(
+    ssh,
+    project,
+    server,
+    deployment,
+    results
+  ) {
+    const publishDirectory =
+      deployment.publishDirectory ||
+      "dist";
+
+    const deploymentPath =
+      this.escapeDoubleQuoted(
+        deployment.deployedPath
+      );
+
+    const safePublishDirectory =
+      this.escapeDoubleQuoted(
+        publishDirectory
+      );
+
+    const command = `
+      cd "${deploymentPath}" &&
+      test -d "${safePublishDirectory}"
+    `;
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      command,
+      results,
+      "start"
+    );
+
+    await deploymentLogService.info(
+      deployment._id,
+      project._id,
+      server._id,
+      `Static build ready at ${deployment.deployedPath}/${publishDirectory}.`
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  PYTHON DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+async deployPython(
+  ssh,
+  project,
+  server,
+  deployment,
+  results
+) {
+  if (
+    !deployment.processName ||
+    !deployment.processName.trim()
+  ) {
+    throw new Error(
+      "Process name is missing from deployment snapshot."
+    );
+  }
+
+  if (
+    !deployment.startCommand ||
+    !deployment.startCommand.trim()
+  ) {
+    throw new Error(
+      "Start command is required for Python deployment."
+    );
+  }
+
+  const processName =
+    this.escapeDoubleQuoted(
+      deployment.processName
+    );
+
+  const deploymentPath =
+    this.escapeDoubleQuoted(
+      deployment.deployedPath
+    );
+
+  const startCommand =
+    this.escapeDoubleQuoted(
+      deployment.startCommand.trim()
+    );
+
+  const command = `
+    cd "${deploymentPath}" &&
+    if pm2 describe "${processName}" >/dev/null 2>&1; then
+      pm2 restart "${processName}" --update-env
+    else
+      pm2 start "${startCommand}" --name "${processName}" --interpreter bash
+    fi &&
+    pm2 save
+  `;
+
+  await this.runCommand(
+    ssh,
+    project,
+    server,
+    deployment,
+    command,
+    results,
+    "start"
+  );
+}
+  /*
+  -------------------------------------------------------
+  RUN COMMAND IN DEPLOYMENT DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async runInDeployment(
+    ssh,
+    project,
+    server,
+    deployment,
+    command,
+    results,
+    step = "command"
+  ) {
+    const deploymentPath =
+      this.escapeDoubleQuoted(
+        deployment.deployedPath
+      );
+
+    return this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      `cd "${deploymentPath}" && ${command}`,
+      results,
+      step
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  RUN COMMAND
+  -------------------------------------------------------
+  */
+
+  async runCommand(
+    ssh,
+    project,
+    server,
+    deployment,
+    command,
+    results,
+    step = "command"
+  ) {
+    const normalizedCommand =
+      command
+        .split("\n")
+        .map((line) =>
+          line.trim()
+        )
+        .filter(Boolean)
+        .join(" ");
+
+    const result =
+      await ssh.exec(
+        normalizedCommand
+      );
+
+    await deploymentLogService.command(
+      deployment._id,
+      project._id,
+      server._id,
+      normalizedCommand,
+      result,
+      step
+    );
+
+    results.push({
+      command:
+        normalizedCommand,
+
+      step,
+
+      ...result,
+    });
+
+    if (!result.success) {
+      throw new Error(
+        result.stderr ||
+          `Deployment command failed during ${step}.`
+      );
+    }
+
+    return result;
+  }
+/*
+-------------------------------------------------------
+HEALTH CHECK
+-------------------------------------------------------
+*/
+
+async healthCheck(
+  ssh,
+  project,
+  server,
+  deployment,
+  results
+) {
+  const healthCheckUrl =
+    deployment.healthCheckUrl?.trim();
+
+  /*
+  -------------------------------------------------------
+  SKIP HEALTH CHECK
+  -------------------------------------------------------
+  */
+
+  if (!healthCheckUrl) {
+    await deploymentLogService.info(
+      deployment._id,
+      project._id,
+      server._id,
+      "Health check skipped because no health URL is configured."
+    );
+
+    deployment.healthStatus =
+      "skipped";
+
+    return {
+      success: true,
+
+      skipped: true,
+    };
+  }
+
+  deployment.healthStatus =
+    "checking";
+
+  const retries =
+    Math.max(
+      Number(
+        deployment.healthCheckRetries
+      ) || 3,
+      1
+    );
+
+  const interval =
+    Math.max(
+      Number(
+        deployment.healthCheckInterval
+      ) || 5,
+      1
+    );
+
+  const safeUrl =
+    this.escapeDoubleQuoted(
+      healthCheckUrl
+    );
+
+  /*
+  -------------------------------------------------------
+  INITIAL APPLICATION START WAIT
+  -------------------------------------------------------
+  */
+
+  await deploymentLogService.info(
+    deployment._id,
+    project._id,
+    server._id,
+    `Waiting ${interval} seconds before health check.`
+  );
+
+  await this.sleep(
+    interval * 1000
+  );
+
+  /*
+  -------------------------------------------------------
+  HEALTH CHECK RETRIES
+  -------------------------------------------------------
+  */
+
+  for (
+    let attempt = 1;
+    attempt <= retries;
+    attempt++
+  ) {
+    await deploymentLogService.info(
+      deployment._id,
+      project._id,
+      server._id,
+      `Health check attempt ${attempt}/${retries}.`
+    );
+
+    const command = `
+      curl
+      --silent
+      --show-error
+      --location
+      --max-time 10
+      --output /dev/null
+      --write-out "%{http_code}"
+      "${safeUrl}"
+    `;
+
+    const result =
+      await this.runCommandAllowFailure(
+        ssh,
+        project,
+        server,
+        deployment,
+        command,
+        results,
+        "health"
+      );
+
+    const statusCode =
+      Number(
+        result.stdout.trim()
+      );
+
+    if (
+      result.success &&
+      statusCode >= 200 &&
+      statusCode < 400
+    ) {
+      deployment.healthStatus =
+        "healthy";
+
+      await deploymentLogService.success(
+        deployment._id,
+        project._id,
+        server._id,
+        `Application health check passed with HTTP ${statusCode}.`
+      );
+
+      return {
+        success: true,
+
+        statusCode,
+
+        attempt,
+      };
+    }
+
+    await deploymentLogService.warning(
+      deployment._id,
+      project._id,
+      server._id,
+      `Health check attempt ${attempt} failed${
+        statusCode
+          ? ` with HTTP ${statusCode}`
+          : ""
+      }.`
+    );
+
+    if (attempt < retries) {
+      await this.sleep(
+        interval * 1000
+      );
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  HEALTH CHECK FAILED
+  -------------------------------------------------------
+  */
+
+  deployment.healthStatus =
+    "unhealthy";
+
+  throw new Error(
+    `Application health check failed after ${retries} attempts.`
+  );
+}
+
+/*
+-------------------------------------------------------
+RUN COMMAND ALLOW FAILURE
+-------------------------------------------------------
+*/
+
+async runCommandAllowFailure(
+  ssh,
+  project,
+  server,
+  deployment,
+  command,
+  results,
+  step = "command"
+) {
+  const normalizedCommand =
+    command
+      .split("\n")
+      .map((line) =>
+        line.trim()
+      )
+      .filter(Boolean)
+      .join(" ");
+
+  const result =
+    await ssh.exec(
+      normalizedCommand
+    );
+
+  await deploymentLogService.command(
+    deployment._id,
+    project._id,
+    server._id,
+    normalizedCommand,
+    result,
+    step
+  );
+
+  results.push({
+    command:
+      normalizedCommand,
+
+    step,
+
+    ...result,
+  });
+
+  return result;
+}
+
+/*
+-------------------------------------------------------
+SLEEP
+-------------------------------------------------------
+*/
+
+sleep(ms) {
+  return new Promise(
+    (resolve) =>
+      setTimeout(resolve, ms)
+  );
+}
+  /*
+  -------------------------------------------------------
+  ESCAPE DOUBLE QUOTED SHELL VALUE
+  -------------------------------------------------------
+  */
+
+  escapeDoubleQuoted(value) {
+    return String(value ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/"/g, '\\"')
+      .replace(/`/g, "\\`")
+      .replace(/\$/g, "\\$");
+  }
+
+  /*
+  -------------------------------------------------------
+  ESCAPE ENV VALUE
+  -------------------------------------------------------
+  */
+
+  escapeEnvValue(value) {
+    const normalized =
+      String(value ?? "");
+
+    return JSON.stringify(
+      normalized
+    );
+  }
+}
+
+export default new DeploymentEngine();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\engine\rollback.engine.js
+============================================================
+
+import sshPool from "../../../integrations/ssh/ssh.pool.js";
+
+import deploymentLogService from "../services/deployment-log.service.js";
+import deploymentEngine from "./deployment.engine.js";
+class RollbackEngine {
+  /*
+  -------------------------------------------------------
+  EXECUTE ROLLBACK
+  -------------------------------------------------------
+  */
+
+ async execute(
+  project,
+  server,
+  deployment,
+  backup,
+  previousDeployment
+) {
+    const ssh =
+      await sshPool.get(server);
+
+    const results = [];
+
+    const deploymentPath =
+      deployment.deployedPath;
+
+    const temporaryPath =
+      `${deploymentPath}.rollback-${deployment._id}`;
+
+    const previousPath =
+      `${deploymentPath}.previous-${deployment._id}`;
+
+    let directorySwapped =
+      false;
+
+    try {
+      await deploymentLogService.info(
+        deployment._id,
+        project._id,
+        server._id,
+        `Rollback deployment #${deployment.deploymentNumber} started.`
+      );
+
+      /*
+      -------------------------------------------------------
+      VALIDATE
+      -------------------------------------------------------
+      */
+this.validateRollback(
+  deployment,
+  backup,
+  previousDeployment
+);
+      /*
+      -------------------------------------------------------
+      VERIFY BACKUP CHECKSUM
+      -------------------------------------------------------
+      */
+
+      await this.verifyBackupChecksum(
+        ssh,
+        project,
+        server,
+        deployment,
+        backup,
+        results
+      );
+
+      /*
+      -------------------------------------------------------
+      PREPARE TEMPORARY DIRECTORY
+      -------------------------------------------------------
+      */
+
+      await this.prepareTemporaryDirectory(
+        ssh,
+        project,
+        server,
+        deployment,
+        temporaryPath,
+        results
+      );
+
+      /*
+      -------------------------------------------------------
+      EXTRACT BACKUP
+      -------------------------------------------------------
+      */
+
+      await this.extractBackup(
+        ssh,
+        project,
+        server,
+        deployment,
+        backup,
+        temporaryPath,
+        results
+      );
+
+      /*
+      -------------------------------------------------------
+      VALIDATE EXTRACTED BACKUP
+      -------------------------------------------------------
+      */
+
+      await this.validateExtractedBackup(
+        ssh,
+        project,
+        server,
+        deployment,
+        temporaryPath,
+        results
+      );
+
+      /*
+      -------------------------------------------------------
+      STOP PROCESS
+      -------------------------------------------------------
+      */
+
+      await this.stopProcess(
+        ssh,
+        project,
+        server,
+        deployment,
+        results
+      );
+
+      /*
+      -------------------------------------------------------
+      SWAP DIRECTORIES
+      -------------------------------------------------------
+      */
+
+      await this.swapDirectories(
+        ssh,
+        project,
+        server,
+        deployment,
+        temporaryPath,
+        previousPath,
+        results
+      );
+
+      directorySwapped =
+        true;
+
+/*
+-------------------------------------------------------
+START RESTORED APPLICATION
+-------------------------------------------------------
+*/
+
+await this.startProcess(
+  ssh,
+  project,
+  server,
+  deployment,
+  results
+);
+
+/*
+-------------------------------------------------------
+VERIFY RESTORED APPLICATION HEALTH
+-------------------------------------------------------
+*/
+
+await deploymentLogService.info(
+  deployment._id,
+  project._id,
+  server._id,
+  "Verifying restored application health."
+);
+
+await deploymentEngine.healthCheck(
+  ssh,
+  project,
+  server,
+  deployment,
+  results
+);
+
+/*
+-------------------------------------------------------
+ROLLBACK SUCCESS
+-------------------------------------------------------
+*/
+
+await deploymentLogService.success(
+  deployment._id,
+  project._id,
+  server._id,
+  `Rollback deployment #${deployment.deploymentNumber} restored and verified successfully.`
+);
+
+return results;
+   } catch (error) {
+  /*
+  -------------------------------------------------------
+  ROLLBACK FAILURE
+  -------------------------------------------------------
+  */
+
+  const rollbackError =
+    error;
+
+  let recoveryError =
+    null;
+if (directorySwapped) {
+  deployment.recoveryAttempted =
+    true;
+
+  deployment.recoverySuccessful =
+    false;
+
+  deployment.recoveryErrorMessage =
+    "";
+}
+  /*
+  -------------------------------------------------------
+  RESTORE PREVIOUS DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  if (directorySwapped) {
+    try {
+      await deploymentLogService.warning(
+        deployment._id,
+        project._id,
+        server._id,
+        "Rollback failed after the live directory was changed. Restoring the previous deployment."
+      );
+
+      /*
+      -------------------------------------------------------
+      STOP FAILED ROLLBACK PROCESS
+      -------------------------------------------------------
+      */
+
+     await this.stopProcess(
+  ssh,
+  project,
+  server,
+  deployment,
+  results
+);
+
+      /*
+      -------------------------------------------------------
+      RESTORE PREVIOUS DIRECTORY
+      -------------------------------------------------------
+      */
+
+      await this.restorePreviousDirectory(
+        ssh,
+        project,
+        server,
+        deployment,
+        previousPath,
+        results
+      );
+
+      /*
+      -------------------------------------------------------
+      RESTART PREVIOUS APPLICATION
+      -------------------------------------------------------
+      */
+
+     await this.startProcess(
+  ssh,
+  project,
+  server,
+  previousDeployment,
+  results
+);
+
+      /*
+      -------------------------------------------------------
+      VERIFY PREVIOUS APPLICATION HEALTH
+      -------------------------------------------------------
+      */
+
+      await deploymentLogService.info(
+        deployment._id,
+        project._id,
+        server._id,
+        "Verifying recovered previous application health."
+      );
+
+     await deploymentEngine.healthCheck(
+  ssh,
+  project,
+  server,
+  previousDeployment,
+  results
+);
+        deployment.recoverySuccessful =
+  true;
+
+deployment.recoveryErrorMessage =
+  "";
+      await deploymentLogService.warning(
+        deployment._id,
+        project._id,
+        server._id,
+        "Rollback failed. Previous deployment was restored and verified successfully."
+      );
+    } catch (error) {
+      recoveryError =
+        error;
+        deployment.recoverySuccessful =
+  false;
+
+deployment.recoveryErrorMessage =
+  error.message ||
+  "Previous deployment recovery failed.";
+
+      await deploymentLogService.error(
+        deployment._id,
+        project._id,
+        server._id,
+        `Rollback recovery failed: ${error.message}`
+      );
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  LOG ORIGINAL ROLLBACK FAILURE
+  -------------------------------------------------------
+  */
+
+  await deploymentLogService.error(
+    deployment._id,
+    project._id,
+    server._id,
+    rollbackError.message ||
+      "Rollback failed."
+  );
+
+  /*
+  -------------------------------------------------------
+  RECOVERY ALSO FAILED
+  -------------------------------------------------------
+  */
+
+  if (recoveryError) {
+    const combinedError =
+      new Error(
+        `Rollback failed: ${rollbackError.message}. Previous deployment recovery also failed: ${recoveryError.message}`
+      );
+
+    combinedError.rollbackError =
+      rollbackError;
+
+    combinedError.recoveryError =
+      recoveryError;
+
+    combinedError.recoveryFailed =
+      true;
+
+    throw combinedError;
+  }
+
+  /*
+  -------------------------------------------------------
+  THROW ORIGINAL FAILURE
+  -------------------------------------------------------
+  */
+
+  throw rollbackError;
+} finally {
+      /*
+      -------------------------------------------------------
+      CLEAN TEMPORARY DIRECTORY
+      -------------------------------------------------------
+      */
+
+      try {
+        await this.cleanupTemporaryDirectory(
+          ssh,
+          project,
+          server,
+          deployment,
+          temporaryPath,
+          results
+        );
+      } catch (cleanupError) {
+        console.error(
+          `Failed to clean rollback temporary directory ${temporaryPath}:`,
+          cleanupError
+        );
+      }
+
+      sshPool.release(
+        server._id
+      );
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  VALIDATE ROLLBACK
+  -------------------------------------------------------
+  */
+
+ /*
+-------------------------------------------------------
+VALIDATE ROLLBACK
+-------------------------------------------------------
+*/
+
+validateRollback(
+  deployment,
+  backup,
+  previousDeployment
+) {
+  if (!backup) {
+    throw new Error(
+      "Rollback backup was not found."
+    );
+  }
+
+  if (
+    backup.status !==
+    "completed"
+  ) {
+    throw new Error(
+      "Rollback backup is not completed."
+    );
+  }
+
+  if (
+    !backup.path ||
+    !backup.filename
+  ) {
+    throw new Error(
+      "Rollback backup path is invalid."
+    );
+  }
+
+  if (
+    !backup.checksum ||
+    !backup.checksum.trim()
+  ) {
+    throw new Error(
+      "Rollback backup checksum is missing."
+    );
+  }
+
+  if (
+    !deployment.deployedPath ||
+    !deployment.deployedPath.trim()
+  ) {
+    throw new Error(
+      "Rollback deployment path is missing."
+    );
+  }
+
+  if (!previousDeployment) {
+    throw new Error(
+      "Previous live deployment snapshot is missing."
+    );
+  }
+
+  const rollbackProjectId =
+    deployment.project?._id ||
+    deployment.project;
+
+  const previousProjectId =
+    previousDeployment.project?._id ||
+    previousDeployment.project;
+
+  if (
+    !rollbackProjectId ||
+    !previousProjectId ||
+    previousProjectId.toString() !==
+      rollbackProjectId.toString()
+  ) {
+    throw new Error(
+      "Previous deployment does not belong to the rollback project."
+    );
+  }
+}
+  /*
+  -------------------------------------------------------
+  VERIFY BACKUP CHECKSUM
+  -------------------------------------------------------
+  */
+
+  async verifyBackupChecksum(
+    ssh,
+    project,
+    server,
+    deployment,
+    backup,
+    results
+  ) {
+    const backupFile =
+      this.getBackupFile(
+        backup
+      );
+
+    const expectedChecksum =
+      String(
+        backup.checksum
+      ).trim();
+
+    const command = `
+      test -f "${this.escapeDoubleQuoted(
+        backupFile
+      )}" &&
+      printf '%s  %s\\n'
+      '${this.escapeSingleQuoted(
+        expectedChecksum
+      )}'
+      '${this.escapeSingleQuoted(
+        backupFile
+      )}'
+      | sha256sum -c -
+    `;
+
+    const result =
+      await this.runCommand(
+        ssh,
+        project,
+        server,
+        deployment,
+        command,
+        results,
+        "rollback"
+      );
+
+    if (
+      !result.stdout.includes(
+        ": OK"
+      )
+    ) {
+      throw new Error(
+        "Rollback backup checksum verification failed."
+      );
+    }
+
+    await deploymentLogService.success(
+      deployment._id,
+      project._id,
+      server._id,
+      "Rollback backup checksum verified successfully."
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  PREPARE TEMPORARY DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async prepareTemporaryDirectory(
+    ssh,
+    project,
+    server,
+    deployment,
+    temporaryPath,
+    results
+  ) {
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        rm -rf -- "${this.escapeDoubleQuoted(
+          temporaryPath
+        )}" &&
+        mkdir -p "${this.escapeDoubleQuoted(
+          temporaryPath
+        )}"
+      `,
+      results,
+      "rollback"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  EXTRACT BACKUP
+  -------------------------------------------------------
+  */
+
+  async extractBackup(
+    ssh,
+    project,
+    server,
+    deployment,
+    backup,
+    temporaryPath,
+    results
+  ) {
+    const backupFile =
+      this.getBackupFile(
+        backup
+      );
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        tar -xzf "${this.escapeDoubleQuoted(
+          backupFile
+        )}"
+        -C "${this.escapeDoubleQuoted(
+          temporaryPath
+        )}"
+      `,
+      results,
+      "rollback"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  VALIDATE EXTRACTED BACKUP
+  -------------------------------------------------------
+  */
+
+  async validateExtractedBackup(
+    ssh,
+    project,
+    server,
+    deployment,
+    temporaryPath,
+    results
+  ) {
+    /*
+    -------------------------------------------------------
+    DIRECTORY MUST NOT BE EMPTY
+    -------------------------------------------------------
+    */
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        test -n "$(find "${this.escapeDoubleQuoted(
+          temporaryPath
+        )}" -mindepth 1 -maxdepth 1 -print -quit)"
+      `,
+      results,
+      "rollback"
+    );
+
+    /*
+    -------------------------------------------------------
+    STATIC BUILD VALIDATION
+    -------------------------------------------------------
+    */
+
+    if (
+      deployment.deploymentMethod ===
+      "static"
+    ) {
+      const publishDirectory =
+        deployment.publishDirectory ||
+        "dist";
+
+      await this.runCommand(
+        ssh,
+        project,
+        server,
+        deployment,
+        `
+          test -d "${this.escapeDoubleQuoted(
+            temporaryPath
+          )}/${this.escapeDoubleQuoted(
+            publishDirectory
+          )}"
+        `,
+        results,
+        "rollback"
+      );
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  STOP PROCESS
+  -------------------------------------------------------
+  */
+
+  async stopProcess(
+    ssh,
+    project,
+    server,
+    deployment,
+    results
+  ) {
+    if (
+      deployment.deploymentMethod ===
+      "static"
+    ) {
+      return;
+    }
+
+    if (
+      !deployment.processName ||
+      !deployment.processName.trim()
+    ) {
+      throw new Error(
+        "Rollback process name is missing."
+      );
+    }
+
+    const processName =
+      this.escapeDoubleQuoted(
+        deployment.processName
+      );
+
+    await this.runCommandAllowFailure(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        pm2 stop "${processName}"
+      `,
+      results,
+      "rollback"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  SWAP DIRECTORIES
+  -------------------------------------------------------
+  */
+
+  async swapDirectories(
+    ssh,
+    project,
+    server,
+    deployment,
+    temporaryPath,
+    previousPath,
+    results
+  ) {
+    const deploymentPath =
+      this.escapeDoubleQuoted(
+        deployment.deployedPath
+      );
+
+    const safeTemporaryPath =
+      this.escapeDoubleQuoted(
+        temporaryPath
+      );
+
+    const safePreviousPath =
+      this.escapeDoubleQuoted(
+        previousPath
+      );
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        rm -rf -- "${safePreviousPath}" &&
+        if [ -e "${deploymentPath}" ]; then
+          mv "${deploymentPath}" "${safePreviousPath}";
+        fi &&
+        mv "${safeTemporaryPath}" "${deploymentPath}"
+      `,
+      results,
+      "rollback"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  RESTORE PREVIOUS DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async restorePreviousDirectory(
+    ssh,
+    project,
+    server,
+    deployment,
+    previousPath,
+    results
+  ) {
+    const deploymentPath =
+      this.escapeDoubleQuoted(
+        deployment.deployedPath
+      );
+
+    const safePreviousPath =
+      this.escapeDoubleQuoted(
+        previousPath
+      );
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        test -e "${safePreviousPath}" &&
+        rm -rf -- "${deploymentPath}" &&
+        mv "${safePreviousPath}" "${deploymentPath}"
+      `,
+      results,
+      "rollback"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  START PROCESS
+  -------------------------------------------------------
+  */
+
+  async startProcess(
+    ssh,
+    project,
+    server,
+    deployment,
+    results
+  ) {
+    if (
+      deployment.deploymentMethod ===
+      "static"
+    ) {
+      const publishDirectory =
+        deployment.publishDirectory ||
+        "dist";
+
+      await this.runCommand(
+        ssh,
+        project,
+        server,
+        deployment,
+        `
+          test -d "${this.escapeDoubleQuoted(
+            deployment.deployedPath
+          )}/${this.escapeDoubleQuoted(
+            publishDirectory
+          )}"
+        `,
+        results,
+        "rollback"
+      );
+
+      return;
+    }
+
+    if (
+      !deployment.processName ||
+      !deployment.processName.trim()
+    ) {
+      throw new Error(
+        "Rollback process name is missing."
+      );
+    }
+
+    const processName =
+      this.escapeDoubleQuoted(
+        deployment.processName
+      );
+
+    await this.runCommand(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        pm2 restart "${processName}"
+        --update-env &&
+        pm2 save
+      `,
+      results,
+      "rollback"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  CLEAN TEMPORARY DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async cleanupTemporaryDirectory(
+    ssh,
+    project,
+    server,
+    deployment,
+    temporaryPath,
+    results
+  ) {
+    await this.runCommandAllowFailure(
+      ssh,
+      project,
+      server,
+      deployment,
+      `
+        rm -rf -- "${this.escapeDoubleQuoted(
+          temporaryPath
+        )}"
+      `,
+      results,
+      "rollback"
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  GET BACKUP FILE
+  -------------------------------------------------------
+  */
+
+  getBackupFile(backup) {
+    const backupPath =
+      String(
+        backup.path
+      ).replace(
+        /\/+$/,
+        ""
+      );
+
+    return `${backupPath}/${backup.filename}`;
+  }
+
+  /*
+  -------------------------------------------------------
+  RUN COMMAND
+  -------------------------------------------------------
+  */
+
+  async runCommand(
+    ssh,
+    project,
+    server,
+    deployment,
+    command,
+    results,
+    step = "rollback"
+  ) {
+    const result =
+      await this.runCommandAllowFailure(
+        ssh,
+        project,
+        server,
+        deployment,
+        command,
+        results,
+        step
+      );
+
+    if (!result.success) {
+      throw new Error(
+        result.stderr ||
+          `Rollback command failed during ${step}.`
+      );
+    }
+
+    return result;
+  }
+
+  /*
+  -------------------------------------------------------
+  RUN COMMAND ALLOW FAILURE
+  -------------------------------------------------------
+  */
+
+  async runCommandAllowFailure(
+    ssh,
+    project,
+    server,
+    deployment,
+    command,
+    results,
+    step = "rollback"
+  ) {
+    const normalizedCommand =
+      command
+        .split("\n")
+        .map((line) =>
+          line.trim()
+        )
+        .filter(Boolean)
+        .join(" ");
+
+    const result =
+      await ssh.exec(
+        normalizedCommand
+      );
+
+    await deploymentLogService.command(
+      deployment._id,
+      project._id,
+      server._id,
+      normalizedCommand,
+      result,
+      step
+    );
+
+    results.push({
+      command:
+        normalizedCommand,
+
+      step,
+
+      ...result,
+    });
+
+    return result;
+  }
+
+  /*
+  -------------------------------------------------------
+  ESCAPE DOUBLE QUOTED VALUE
+  -------------------------------------------------------
+  */
+
+  escapeDoubleQuoted(value) {
+    return String(value ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/"/g, '\\"')
+      .replace(/`/g, "\\`")
+      .replace(/\$/g, "\\$");
+  }
+
+  /*
+  -------------------------------------------------------
+  ESCAPE SINGLE QUOTED VALUE
+  -------------------------------------------------------
+  */
+
+  escapeSingleQuoted(value) {
+    return String(value ?? "")
+      .replace(
+        /'/g,
+        `'\\''`
+      );
+  }
+}
+
+export default new RollbackEngine();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\queue\deployment.worker.js
+============================================================
+
+import deploymentEngine from "../engine/deployment.engine.js";
+
+import deploymentRepository from "../repositories/deployments.repository.js";
+
+import deploymentEvents from "../events/deployments.events.js";
+
+import projectRepository from "../../projects/repositories/project.repository.js";
+
+class DeploymentWorker {
+  /*
+  -------------------------------------------------------
+  EXECUTE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async execute(
+    project,
+    server,
+    deployment
+  ) {
+    const startedAt =
+      new Date();
+
+    let claimedDeployment =
+      null;
+
+    let deploymentError =
+      null;
+
+    let projectLocked =
+      false;
+
+    try {
+      /*
+      -------------------------------------------------------
+      ATOMICALLY CLAIM DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      claimedDeployment =
+        await deploymentRepository.claimQueued(
+          deployment._id,
+          startedAt
+        );
+
+      if (!claimedDeployment) {
+        console.warn(
+          `Deployment ${deployment._id} was not claimed because it is no longer queued.`
+        );
+
+        return {
+          skipped: true,
+
+          reason:
+            "deployment-not-queued",
+        };
+      }
+
+      /*
+      -------------------------------------------------------
+      USE CLAIMED SNAPSHOT
+      -------------------------------------------------------
+      */
+
+      deployment =
+        claimedDeployment;
+
+      /*
+      -------------------------------------------------------
+      EMIT RUNNING STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "running",
+
+        trigger:
+          deployment.trigger ||
+          "manual",
+
+        startedAt,
+      });
+
+      /*
+      -------------------------------------------------------
+      LOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          deploymentLocked:
+            true,
+
+          status:
+            "deploying",
+        }
+      );
+
+      projectLocked =
+        true;
+
+      /*
+      -------------------------------------------------------
+      EXECUTE DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      const results =
+        await deploymentEngine.execute(
+          project,
+          server,
+          deployment
+        );
+
+      /*
+      -------------------------------------------------------
+      FINISH TIME
+      -------------------------------------------------------
+      */
+
+      const finishedAt =
+        new Date();
+
+      const duration =
+        finishedAt.getTime() -
+        startedAt.getTime();
+
+      /*
+      -------------------------------------------------------
+      SYNC DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      deployment.status =
+        "success";
+
+      deployment.finishedAt =
+        finishedAt;
+
+      deployment.duration =
+        duration;
+
+      deployment.exitCode =
+        0;
+
+      /*
+      -------------------------------------------------------
+      MARK SUCCESS
+      -------------------------------------------------------
+      */
+
+      await deploymentRepository.update(
+        deployment._id,
+        {
+          status:
+            "success",
+
+          healthStatus:
+            deployment.healthStatus ||
+            "skipped",
+
+          exitCode:
+            0,
+
+          finishedAt,
+
+          duration,
+
+          errorMessage:
+            "",
+        }
+      );
+
+      /*
+      -------------------------------------------------------
+      MARK DEPLOYMENT CURRENT
+      -------------------------------------------------------
+      */
+
+      try {
+        const currentDeployment =
+          await deploymentRepository.markCurrent(
+            deployment._id,
+            project._id
+          );
+
+        if (!currentDeployment) {
+          throw new Error(
+            "Deployment current-state switch returned no deployment."
+          );
+        }
+
+        deployment.isCurrent =
+          true;
+      } catch (error) {
+        /*
+        -------------------------------------------------------
+        APPLICATION IS ALREADY LIVE
+
+        DO NOT FAIL THE DEPLOYMENT BECAUSE
+        CURRENT-STATE METADATA TRACKING FAILED.
+        -------------------------------------------------------
+        */
+
+        console.error(
+          `Deployment ${deployment._id} is live but current-state tracking failed:`,
+          error
+        );
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            errorMessage:
+              `Application deployed successfully, but current deployment tracking failed: ${error.message}`,
+          }
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      UPDATE PROJECT
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          status:
+            "running",
+
+          lastDeployment:
+            finishedAt,
+
+          lastSuccessfulDeployment:
+            finishedAt,
+
+          lastBuildStatus:
+            "success",
+        }
+      );
+
+      /*
+      -------------------------------------------------------
+      EMIT SUCCESS STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "success",
+
+        trigger:
+          deployment.trigger ||
+          "manual",
+
+        healthStatus:
+          deployment.healthStatus ||
+          "skipped",
+
+        isCurrent:
+          deployment.isCurrent ||
+          false,
+
+        finishedAt,
+
+        duration,
+      });
+
+      return results;
+    } catch (error) {
+      deploymentError =
+        error;
+
+      /*
+      -------------------------------------------------------
+      ONLY FAIL CLAIMED DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      if (claimedDeployment) {
+        const finishedAt =
+          new Date();
+
+        const duration =
+          finishedAt.getTime() -
+          startedAt.getTime();
+
+        /*
+        -------------------------------------------------------
+        SYNC DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        deployment.status =
+          "failed";
+
+        deployment.finishedAt =
+          finishedAt;
+
+        deployment.duration =
+          duration;
+
+        deployment.exitCode =
+          1;
+
+        /*
+        -------------------------------------------------------
+        MARK DEPLOYMENT FAILED
+        -------------------------------------------------------
+        */
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            status:
+              "failed",
+
+            healthStatus:
+              deployment.healthStatus ===
+              "unhealthy"
+                ? "unhealthy"
+                : deployment.healthStatus ||
+                  "pending",
+
+            exitCode:
+              1,
+
+            errorMessage:
+              error.message ||
+              "Deployment failed.",
+
+            finishedAt,
+
+            duration,
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        UPDATE PROJECT FAILURE
+        -------------------------------------------------------
+        */
+
+        await projectRepository.update(
+          project._id,
+          {
+            status:
+              "errored",
+
+            lastDeployment:
+              finishedAt,
+
+            lastBuildStatus:
+              "failed",
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        EMIT FAILED STATUS
+        -------------------------------------------------------
+        */
+
+        deploymentEvents.emitStatus({
+          deploymentId:
+            deployment._id,
+
+          projectId:
+            project._id,
+
+          serverId:
+            server._id,
+
+          status:
+            "failed",
+
+          trigger:
+            deployment.trigger ||
+            "manual",
+
+          healthStatus:
+            deployment.healthStatus ||
+            "pending",
+
+          errorMessage:
+            error.message ||
+            "Deployment failed.",
+
+          finishedAt,
+
+          duration,
+        });
+      }
+
+      throw error;
+    } finally {
+      /*
+      -------------------------------------------------------
+      UNLOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      if (projectLocked) {
+        try {
+          await projectRepository.update(
+            project._id,
+            {
+              deploymentLocked:
+                false,
+            }
+          );
+        } catch (unlockError) {
+          console.error(
+            `Failed to unlock project ${project._id}:`,
+            unlockError
+          );
+
+          if (!deploymentError) {
+            throw unlockError;
+          }
+        }
+      }
+    }
+  }
+}
+
+export default new DeploymentWorker();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\queue\rollback.worker.js
+============================================================
+
+import rollbackEngine from "../engine/rollback.engine.js";
+
+import deploymentRepository from "../repositories/deployments.repository.js";
+
+import deploymentEvents from "../events/deployments.events.js";
+
+import projectRepository from "../../projects/repositories/project.repository.js";
+
+class RollbackWorker {
+  /*
+  -------------------------------------------------------
+  EXECUTE ROLLBACK
+  -------------------------------------------------------
+  */
+
+  async execute(
+    project,
+    server,
+    deployment,
+    backup,
+    previousDeployment
+  ) {
+    const startedAt =
+      new Date();
+
+    let claimedDeployment =
+      null;
+
+    let projectLocked =
+      false;
+
+    let deploymentError =
+      null;
+
+    try {
+      /*
+      -------------------------------------------------------
+      ATOMICALLY CLAIM ROLLBACK DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      claimedDeployment =
+        await deploymentRepository.claimQueued(
+          deployment._id,
+          startedAt
+        );
+
+      if (!claimedDeployment) {
+        console.warn(
+          `Rollback deployment ${deployment._id} was not claimed because it is no longer queued.`
+        );
+
+        return {
+          skipped: true,
+
+          reason:
+            "deployment-not-queued",
+        };
+      }
+
+      /*
+      -------------------------------------------------------
+      USE CLAIMED DEPLOYMENT SNAPSHOT
+      -------------------------------------------------------
+      */
+
+      deployment =
+        claimedDeployment;
+
+      /*
+      -------------------------------------------------------
+      SYNC ROLLBACK RELATIONSHIPS
+      -------------------------------------------------------
+      */
+
+      deployment.rollbackDeployment =
+        claimedDeployment.rollbackDeployment ||
+        deployment.rollbackDeployment;
+
+      deployment.previousDeployment =
+        claimedDeployment.previousDeployment ||
+        previousDeployment?._id ||
+        previousDeployment;
+
+      deployment.rollbackBackup =
+        claimedDeployment.rollbackBackup ||
+        backup?._id ||
+        backup;
+
+      /*
+      -------------------------------------------------------
+      EMIT ROLLBACK RUNNING STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "running",
+
+        trigger:
+          "rollback",
+
+        rollbackDeployment:
+          deployment.rollbackDeployment,
+
+        previousDeployment:
+          deployment.previousDeployment,
+
+        startedAt,
+      });
+
+      /*
+      -------------------------------------------------------
+      LOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          deploymentLocked:
+            true,
+
+          status:
+            "deploying",
+        }
+      );
+
+      projectLocked =
+        true;
+
+      /*
+      -------------------------------------------------------
+      EXECUTE COMPLETE ROLLBACK TRANSACTION
+      -------------------------------------------------------
+      */
+
+      const results =
+        await rollbackEngine.execute(
+          project,
+          server,
+          deployment,
+          backup,
+          previousDeployment
+        );
+
+      /*
+      -------------------------------------------------------
+      FINISH TIME
+      -------------------------------------------------------
+      */
+
+      const finishedAt =
+        new Date();
+
+      const duration =
+        finishedAt.getTime() -
+        startedAt.getTime();
+
+      /*
+      -------------------------------------------------------
+      SYNC IN-MEMORY DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      deployment.status =
+        "success";
+
+      deployment.finishedAt =
+        finishedAt;
+
+      deployment.duration =
+        duration;
+
+      deployment.exitCode =
+        0;
+
+      /*
+      -------------------------------------------------------
+      MARK ROLLBACK SUCCESS
+      -------------------------------------------------------
+      */
+
+      await deploymentRepository.update(
+        deployment._id,
+        {
+          status:
+            "success",
+
+          healthStatus:
+            deployment.healthStatus ||
+            "skipped",
+
+          recoveryAttempted:
+            false,
+
+          recoverySuccessful:
+            false,
+
+          recoveryErrorMessage:
+            "",
+
+          exitCode:
+            0,
+
+          finishedAt,
+
+          duration,
+
+          rollbackAvailable:
+            false,
+
+          errorMessage:
+            "",
+        }
+      );
+
+      /*
+      -------------------------------------------------------
+      MARK ROLLBACK AS CURRENT
+      -------------------------------------------------------
+      */
+
+      try {
+        const currentDeployment =
+          await deploymentRepository.markCurrent(
+            deployment._id,
+            project._id
+          );
+
+        if (!currentDeployment) {
+          throw new Error(
+            "Rollback current-state switch returned no deployment."
+          );
+        }
+
+        deployment.isCurrent =
+          true;
+      } catch (error) {
+        /*
+        -------------------------------------------------------
+        ROLLBACK IS ALREADY LIVE
+
+        DO NOT FAIL THE ROLLBACK BECAUSE
+        CURRENT-STATE METADATA TRACKING FAILED.
+        -------------------------------------------------------
+        */
+
+        console.error(
+          `Rollback deployment ${deployment._id} is live but current-state tracking failed:`,
+          error
+        );
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            errorMessage:
+              `Rollback completed successfully, but current deployment tracking failed: ${error.message}`,
+          }
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      UPDATE PROJECT SUCCESS STATE
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          status:
+            "running",
+
+          lastDeployment:
+            finishedAt,
+
+          lastSuccessfulDeployment:
+            finishedAt,
+
+          lastBuildStatus:
+            "success",
+        }
+      );
+
+      /*
+      -------------------------------------------------------
+      EMIT ROLLBACK SUCCESS STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "success",
+
+        trigger:
+          "rollback",
+
+        healthStatus:
+          deployment.healthStatus ||
+          "skipped",
+
+        isCurrent:
+          deployment.isCurrent ||
+          false,
+
+        rollbackDeployment:
+          deployment.rollbackDeployment,
+
+        previousDeployment:
+          deployment.previousDeployment,
+
+        finishedAt,
+
+        duration,
+      });
+
+      return results;
+    } catch (error) {
+      deploymentError =
+        error;
+
+      /*
+      -------------------------------------------------------
+      ONLY FAIL CLAIMED DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      if (claimedDeployment) {
+        const finishedAt =
+          new Date();
+
+        const duration =
+          finishedAt.getTime() -
+          startedAt.getTime();
+
+        /*
+        -------------------------------------------------------
+        SYNC IN-MEMORY DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        deployment.status =
+          "failed";
+
+        deployment.finishedAt =
+          finishedAt;
+
+        deployment.duration =
+          duration;
+
+        deployment.exitCode =
+          1;
+
+        /*
+        -------------------------------------------------------
+        MARK ROLLBACK FAILED
+        -------------------------------------------------------
+        */
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            status:
+              "failed",
+
+            healthStatus:
+              deployment.healthStatus ===
+              "unhealthy"
+                ? "unhealthy"
+                : deployment.healthStatus ||
+                  "pending",
+
+            recoveryAttempted:
+              deployment.recoveryAttempted ||
+              false,
+
+            recoverySuccessful:
+              deployment.recoverySuccessful ||
+              false,
+
+            recoveryErrorMessage:
+              deployment.recoveryErrorMessage ||
+              "",
+
+            exitCode:
+              1,
+
+            finishedAt,
+
+            duration,
+
+            errorMessage:
+              error.message ||
+              "Rollback failed.",
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        PROJECT STATE
+        -------------------------------------------------------
+        */
+
+        if (
+          deployment.recoveryAttempted &&
+          deployment.recoverySuccessful
+        ) {
+          await projectRepository.update(
+            project._id,
+            {
+              status:
+                "running",
+
+              lastDeployment:
+                finishedAt,
+
+              lastBuildStatus:
+                "failed",
+            }
+          );
+        } else {
+          await projectRepository.update(
+            project._id,
+            {
+              status:
+                "errored",
+
+              lastDeployment:
+                finishedAt,
+
+              lastBuildStatus:
+                "failed",
+            }
+          );
+        }
+
+        /*
+        -------------------------------------------------------
+        EMIT ROLLBACK FAILED STATUS
+        -------------------------------------------------------
+        */
+
+        deploymentEvents.emitStatus({
+          deploymentId:
+            deployment._id,
+
+          projectId:
+            project._id,
+
+          serverId:
+            server._id,
+
+          status:
+            "failed",
+
+          trigger:
+            "rollback",
+
+          healthStatus:
+            deployment.healthStatus ||
+            "pending",
+
+          recoveryAttempted:
+            deployment.recoveryAttempted ||
+            false,
+
+          recoverySuccessful:
+            deployment.recoverySuccessful ||
+            false,
+
+          recoveryErrorMessage:
+            deployment.recoveryErrorMessage ||
+            "",
+
+          rollbackDeployment:
+            deployment.rollbackDeployment,
+
+          previousDeployment:
+            deployment.previousDeployment,
+
+          errorMessage:
+            error.message ||
+            "Rollback failed.",
+
+          finishedAt,
+
+          duration,
+        });
+      }
+
+      throw error;
+    } finally {
+      /*
+      -------------------------------------------------------
+      UNLOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      if (projectLocked) {
+        try {
+          await projectRepository.update(
+            project._id,
+            {
+              deploymentLocked:
+                false,
+            }
+          );
+        } catch (unlockError) {
+          console.error(
+            `Failed to unlock project ${project._id}:`,
+            unlockError
+          );
+
+          if (!deploymentError) {
+            throw unlockError;
+          }
+        }
+      }
+    }
+  }
+}
+
+export default new RollbackWorker();
+
+============================ END ============================
+
+
+============================================================
+FILE: .\modules\deployments\repositories\deployments.repository.js
+============================================================
+
+import Deployment from "../../../models/Deployment.js";
+import mongoose from "mongoose";
+
+import DEPLOYMENT_CONSTANTS from "../constants/deployments.constants.js";
+class DeploymentRepository {
+  /*
+  -------------------------------------------------------
+  CREATE
+  -------------------------------------------------------
+  */
+
+  async create(data) {
+    return Deployment.create(data);
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND BY ID
+  -------------------------------------------------------
+  */
+
+  async findById(id) {
+    return Deployment.findOne({
+      _id: id,
+
+      isDeleted: false,
+    })
+      .populate("project")
+      .populate("server")
+      .populate("triggeredBy")
+      .populate("rollbackDeployment")
+.populate("rollbackBackup")
+.populate("preDeploymentBackup")
+.populate("previousDeployment");
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND ALL
+  -------------------------------------------------------
+  */
+
+  async findAll(filter = {}) {
+    return Deployment.find({
+      isDeleted: false,
+
+      ...filter,
+    })
+      .populate("project")
+      .populate("server")
+      .populate("triggeredBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+
+
+  /*
+-------------------------------------------------------
+FIND ALL CURRENT DEPLOYMENTS
+-------------------------------------------------------
+*/
+
+async findAllCurrent() {
+  return Deployment.find({
+    isCurrent:
+      true,
+
+    isDeleted:
+      false,
+  })
+    .populate("project")
+    .populate("server")
+    .sort({
+      createdAt:
+        -1,
+    });
+}
+  /*
+  -------------------------------------------------------
+  FIND BY PROJECT
+  -------------------------------------------------------
+  */
+
+  async findByProject(projectId) {
+    return Deployment.find({
+      project: projectId,
+
+      isDeleted: false,
+    })
+      .populate("server")
+      .populate("triggeredBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND BY SERVER
+  -------------------------------------------------------
+  */
+
+  async findByServer(serverId) {
+    return Deployment.find({
+      server: serverId,
+
+      isDeleted: false,
+    })
+      .populate("project")
+      .populate("triggeredBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND LATEST
+  -------------------------------------------------------
+  */
+
+  async findLatest(projectId) {
+    return Deployment.findOne({
+      project: projectId,
+
+      isDeleted: false,
+    })
+      .sort({
+        deploymentNumber: -1,
+      });
+  }
+/*
+-------------------------------------------------------
+CLAIM QUEUED DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async claimQueued(
+  id,
+  startedAt = new Date()
+) {
+  return Deployment.findOneAndUpdate(
+    {
+      _id: id,
+
+      isDeleted: false,
+
+      status: "queued",
+    },
+    {
+      $set: {
+        status: "running",
+
+        startedAt,
+
+        finishedAt: null,
+
+        duration: 0,
+
+        exitCode: null,
+
+        errorMessage: "",
+      },
+    },
+    {
+      new: true,
+
+      runValidators: true,
+    }
+  );
+}
+
+
+/*
+-------------------------------------------------------
+CANCEL QUEUED DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async cancelQueued(id) {
+  const finishedAt =
+    new Date();
+
+  return Deployment.findOneAndUpdate(
+    {
+      _id: id,
+
+      isDeleted: false,
+
+      status: "queued",
+    },
+    {
+      $set: {
+        status:
+          "cancelled",
+
+        finishedAt,
+
+        duration:
+          0,
+
+        exitCode:
+          null,
+
+        errorMessage:
+          "",
+      },
+    },
+    {
+      new: true,
+
+      runValidators: true,
+    }
+  );
+}
+
+/*
+-------------------------------------------------------
+FIND SUCCESSFUL DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async findSuccessfulById(id) {
+  return Deployment.findOne({
+    _id: id,
+
+    status: "success",
+
+    isDeleted: false,
+  })
+    .populate("project")
+    .populate("server")
+    .populate("triggeredBy")
+    .populate("rollbackDeployment")
+    .populate("previousDeployment")
+    .populate("preDeploymentBackup")
+    .populate("rollbackBackup");
+}
+
+
+
+
+/*
+-------------------------------------------------------
+FIND CURRENT LIVE DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async findCurrentLiveByProject(
+  projectId
+) {
+  return Deployment.findOne({
+    project: projectId,
+
+    status: "success",
+
+    isDeleted: false,
+  })
+    .sort({
+      finishedAt: -1,
+      createdAt: -1,
+    });
+}
+  /*
+  -------------------------------------------------------
+  UPDATE
+  -------------------------------------------------------
+  */
+
+  async update(id, data) {
+    return Deployment.findOneAndUpdate(
+      {
+        _id: id,
+
+        isDeleted: false,
+      },
+      {
+        $set: data,
+      },
+      {
+        new: true,
+
+        runValidators: true,
+      }
+    );
+  }
+
+
+
+
+
+
+  /*
+-------------------------------------------------------
+FIND CURRENT DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async findCurrentByProject(
+  projectId
+) {
+  return Deployment.findOne({
+    project: projectId,
+
+    isCurrent: true,
+
+    isDeleted: false,
+  });
+}
+
+
+
+/*
+-------------------------------------------------------
+MARK CURRENT DEPLOYMENT
+-------------------------------------------------------
+*/
+
+/*
+-------------------------------------------------------
+MARK CURRENT DEPLOYMENT ATOMICALLY
+-------------------------------------------------------
+*/
+
+async markCurrent(
+  deploymentId,
+  projectId
+) {
+  const session =
+    await mongoose.startSession();
+
+  let currentDeployment =
+    null;
+
+  try {
+    await session.withTransaction(
+      async () => {
+        /*
+        -------------------------------------------------------
+        VALIDATE TARGET DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        const targetDeployment =
+          await Deployment.findOne({
+            _id:
+              deploymentId,
+
+            project:
+              projectId,
+
+            status:
+              "success",
+
+            isDeleted:
+              false,
+          }).session(session);
+
+        if (!targetDeployment) {
+          throw new Error(
+            "Successful deployment could not be marked as current."
+          );
+        }
+
+        /*
+        -------------------------------------------------------
+        CLEAR PREVIOUS CURRENT DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        await Deployment.updateMany(
+          {
+            project:
+              projectId,
+
+            isCurrent:
+              true,
+
+            isDeleted:
+              false,
+
+            _id: {
+              $ne:
+                targetDeployment._id,
+            },
+          },
+          {
+            $set: {
+              isCurrent:
+                false,
+            },
+          },
+          {
+            session,
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        MARK TARGET CURRENT
+        -------------------------------------------------------
+        */
+
+        currentDeployment =
+          await Deployment.findOneAndUpdate(
+            {
+              _id:
+                targetDeployment._id,
+
+              project:
+                projectId,
+
+              status:
+                "success",
+
+              isDeleted:
+                false,
+            },
+            {
+              $set: {
+                isCurrent:
+                  true,
+              },
+            },
+            {
+              new:
+                true,
+
+              runValidators:
+                true,
+
+              session,
+            }
+          );
+
+        if (!currentDeployment) {
+          throw new Error(
+            "Deployment current-state switch failed."
+          );
+        }
+      },
+    
+    
+     DEPLOYMENT_CONSTANTS
+    .CURRENT_SWITCH_TRANSACTION
+    );
+
+    return currentDeployment;
+  } finally {
+    await session.endSession();
+  }
+}
+  /*
+  -------------------------------------------------------
+  UPDATE STATUS
+  -------------------------------------------------------
+  */
+
+  async updateStatus(
+    id,
+    status
+  ) {
+    return Deployment.findOneAndUpdate(
+      {
+        _id: id,
+
+        isDeleted: false,
+      },
+      {
+        $set: {
+          status,
+        },
+      },
+      {
+        new: true,
+
+        runValidators: true,
+      }
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  SOFT DELETE
+  -------------------------------------------------------
+  */
+
+  async softDelete(id) {
+    return Deployment.findOneAndUpdate(
+      {
+        _id: id,
+
+        isDeleted: false,
+      },
+      {
+        $set: {
+          isDeleted: true,
+
+          deletedAt: new Date(),
+        },
+      },
+      {
+        new: true,
+      }
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  COUNT
+  -------------------------------------------------------
+  */
+
+  async count(filter = {}) {
+    return Deployment.countDocuments({
+      isDeleted: false,
+
+      ...filter,
+    });
+  }
+
+  /*
+  -------------------------------------------------------
+  EXISTS
+  -------------------------------------------------------
+  */
+
+  async exists(id) {
+    return Deployment.exists({
+      _id: id,
+
+      isDeleted: false,
+    });
+  }
+}
+
+export default new DeploymentRepository();
+
+============================ END ============================
+

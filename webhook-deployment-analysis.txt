@@ -1,0 +1,2697 @@
+
+
+============================================================
+FILE: .\models\Project.js
+============================================================
+
+import mongoose from "mongoose";
+
+const projectSchema = new mongoose.Schema(
+  {
+    /* -------------------------------------------------------
+     * BASIC INFORMATION
+     * ----------------------------------------------------- */
+
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      unique: true,
+      maxlength: 100,
+    },
+
+    slug: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+  
+    },
+
+    description: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * OWNER & SERVER
+     * ----------------------------------------------------- */
+
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+   
+    },
+
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+
+    server: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Server",
+      required: true,
+   
+    },
+
+    /* -------------------------------------------------------
+     * SOURCE CODE
+     * ----------------------------------------------------- */
+
+    repository: {
+      type: String,
+      default: "",
+    },
+
+    branch: {
+      type: String,
+      default: "main",
+    },
+
+    gitProvider: {
+      type: String,
+      enum: [
+        "github",
+        "gitlab",
+        "bitbucket",
+        "local",
+        "other",
+      ],
+      default: "github",
+    },
+    gitCredential: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "GitCredential",
+  default: null,
+},
+
+deploymentStrategy: {
+    type: String,
+    enum: [
+        "rolling",
+        "recreate",
+        "blue-green"
+    ],
+    default: "rolling"
+},
+lastBuildStatus: {
+    type: String,
+    enum: [
+        "success",
+        "failed",
+        "pending"
+    ],
+    default: "pending"
+},
+lastCommitHash: {
+    type: String,
+    default: ""
+},
+
+lastCommitMessage: {
+    type: String,
+    default: ""
+},
+icon: {
+    type: String,
+    default: ""
+},
+
+favorite: {
+    type: Boolean,
+    default: false,
+},
+archived: {
+    type: Boolean,
+    default: false,
+},
+    autoDeploy: {
+      type: Boolean,
+      default: false,
+    },
+
+    /* -------------------------------------------------------
+     * FRAMEWORK
+     * ----------------------------------------------------- */
+
+    framework: {
+      type: String,
+      enum: [
+        "react",
+        "vite",
+        "next",
+        "node",
+        "express",
+        "nestjs",
+        "python",
+        "django",
+        "flask",
+        "docker",
+        "static",
+        "other",
+      ],
+      default: "node",
+    },
+
+    runtime: {
+      type: String,
+      default: "node",
+    },
+
+    nodeVersion: {
+      type: String,
+      default: "",
+    },
+
+    /* -------------------------------------------------------
+     * COMMANDS
+     * ----------------------------------------------------- */
+
+    installCommand: {
+      type: String,
+      default: "npm install",
+    },
+
+    buildCommand: {
+      type: String,
+      default: "",
+    },
+
+    startCommand: {
+      type: String,
+      default: "npm start",
+    },
+
+    workingDirectory: {
+      type: String,
+      required: true,
+    },
+
+    /* -------------------------------------------------------
+     * NETWORK
+     * ----------------------------------------------------- */
+
+    port: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 65535,
+    },
+
+    pm2Name: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+
+    /* -------------------------------------------------------
+     * HEALTH
+     * ----------------------------------------------------- */
+
+    healthCheckUrl: {
+      type: String,
+      default: "",
+    },
+
+    healthCheckInterval: {
+      type: Number,
+      default: 60,
+    },
+
+    autoRestart: {
+      type: Boolean,
+      default: true,
+    },
+
+    /* -------------------------------------------------------
+     * STATUS
+     * ----------------------------------------------------- */
+
+    status: {
+      type: String,
+      enum: [
+        "running",
+        "stopped",
+        "building",
+        "deploying",
+        "offline",
+        "errored",
+      ],
+      default: "offline",
+  
+    },
+
+    lastDeployment: {
+      type: Date,
+    },
+
+    /* -------------------------------------------------------
+     * NOTES
+     * ----------------------------------------------------- */
+
+    tags: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+deploymentPath: {
+  type: String,
+  required: true,
+},
+
+repositoryVisibility: {
+  type: String,
+  enum: ["public", "private"],
+  default: "private",
+},
+protectedBranch: {
+  type: Boolean,
+  default: false,
+},
+publishDirectory: {
+  type: String,
+  default: "dist",
+},
+deploymentType: {
+  type: String,
+  enum: [
+    "pm2",
+    "docker",
+    "static",
+    "python",
+  ],
+  default: "pm2",
+},
+    notes: {
+      type: String,
+      default: "",
+    },
+lastSuccessfulDeployment: Date,
+deploymentLocked: {
+  type: Boolean,
+  default: false,
+},
+    /* -------------------------------------------------------
+     * SOFT DELETE
+     * ----------------------------------------------------- */
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+/* -------------------------------------------------------
+ * INDEXES
+ * ----------------------------------------------------- */
+
+
+
+projectSchema.index({ server: 1 });
+
+projectSchema.index({ createdBy: 1 });
+
+projectSchema.index({ status: 1 });
+
+projectSchema.index({
+  server: 1,
+  status: 1,
+  isDeleted: 1,
+});
+
+projectSchema.index({
+  createdAt: -1,
+});
+/* -------------------------------------------------------
+ * VIRTUALS
+ * ----------------------------------------------------- */
+
+projectSchema.virtual("deployments", {
+  ref: "Deployment",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("domains", {
+  ref: "Domain",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("environment", {
+  ref: "Environment",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("backups", {
+  ref: "Backup",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("cronJobs", {
+  ref: "CronJob",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("databases", {
+  ref: "Database",
+  localField: "_id",
+  foreignField: "project",
+});
+
+projectSchema.virtual("volumes", {
+  ref: "Volume",
+  localField: "_id",
+  foreignField: "project",
+});
+
+/* -------------------------------------------------------
+ * MIDDLEWARE
+ * ----------------------------------------------------- */
+
+projectSchema.pre("save", function (next) {
+  if (this.slug) {
+    this.slug = this.slug.toLowerCase().trim();
+  }
+
+  next();
+});
+
+projectSchema.set("toJSON", {
+  virtuals: true,
+});
+
+export default mongoose.model("Project", projectSchema);
+
+========================== END ==============================
+
+
+============================================================
+FILE: .\modules\projects\services\project.service.js
+============================================================
+
+import projectRepository from "../repositories/project.repository.js";
+import serverRepository from "../../servers/repositories/server.repository.js";
+import AppError from "../../../utils/AppError.js";
+import gitCredentialRepository from "../../git-credentials/repositories/git-credentials.repository.js";
+class ProjectService {
+  /**
+   * Create Project
+   */
+  async create(data, currentUser) {
+    const existingSlug = await projectRepository.findBySlug(data.slug);
+
+    if (existingSlug) {
+      throw new AppError("Project slug already exists.", 409);
+    }
+
+    const existingPm2 = await projectRepository.findByPm2Name(
+      data.pm2Name
+    );
+
+    if (existingPm2) {
+      throw new AppError("PM2 name already exists.", 409);
+    }
+
+    const server = await serverRepository.findById(data.server);
+
+    if (!server) {
+      throw new AppError("Server not found.", 404);
+    }
+if (data.gitCredential) {
+  const credential =
+    await gitCredentialRepository.findById(
+      data.gitCredential
+    );
+
+  if (!credential) {
+    throw new AppError(
+      "Git credential not found.",
+      404
+    );
+  }
+}
+    data.createdBy = currentUser._id;
+
+    return projectRepository.create(data);
+  }
+
+  /**
+   * Get All Projects
+   */
+  async getAll(filter = {}) {
+    return projectRepository.findAll(filter);
+  }
+
+  /**
+   * Get Project
+   */
+  async getById(id) {
+    const project = await projectRepository.findById(id);
+
+    if (!project) {
+      throw new AppError("Project not found.", 404);
+    }
+
+    return project;
+  }
+
+  /**
+   * Update Project
+   */
+  async update(id, data, currentUser) {
+    const project = await this.getById(id);
+
+    if (
+      data.slug &&
+      data.slug !== project.slug
+    ) {
+      const exists = await projectRepository.findBySlug(
+        data.slug
+      );
+
+      if (exists) {
+        throw new AppError(
+          "Project slug already exists.",
+          409
+        );
+      }
+    }
+
+    if (
+      data.pm2Name &&
+      data.pm2Name !== project.pm2Name
+    ) {
+      const exists =
+        await projectRepository.findByPm2Name(
+          data.pm2Name
+        );
+
+      if (exists) {
+        throw new AppError(
+          "PM2 name already exists.",
+          409
+        );
+      }
+    }
+
+    if (data.server) {
+      const server =
+        await serverRepository.findById(
+          data.server
+        );
+if (data.gitCredential) {
+  const credential =
+    await gitCredentialRepository.findById(
+      data.gitCredential
+    );
+
+  if (!credential) {
+    throw new AppError(
+      "Git credential not found.",
+      404
+    );
+  }
+}
+      if (!server) {
+        throw new AppError(
+          "Server not found.",
+          404
+        );
+      }
+    }
+
+    data.updatedBy = currentUser._id;
+
+    return projectRepository.update(
+      id,
+      data
+    );
+  }
+
+  /**
+   * Delete Project
+   */
+  async delete(id) {
+    await this.getById(id);
+
+    return projectRepository.softDelete(id);
+  }
+
+  /**
+   * Update Status
+   */
+  async updateStatus(id, status) {
+    return projectRepository.updateStatus(
+      id,
+      status
+    );
+  }
+
+  /**
+   * Mark Deployment
+   */
+  async markDeployment(id) {
+    return projectRepository.updateDeployment(
+      id,
+      {
+        lastDeployment: new Date(),
+      }
+    );
+  }
+
+  /**
+   * Get Projects By Server
+   */
+  async getByServer(serverId) {
+    return projectRepository.findByServer(
+      serverId
+    );
+  }
+}
+
+export default new ProjectService();
+
+========================== END ==============================
+
+
+============================================================
+FILE: .\modules\deployments\services\deployments.service.js
+============================================================
+
+import deploymentRepository from "../repositories/deployments.repository.js";
+
+import projectRepository from "../../projects/repositories/project.repository.js";
+
+import serverRepository from "../../servers/repositories/server.repository.js";
+
+import backupsService from "../../backups/services/backups.service.js";
+
+import AppError from "../../../utils/AppError.js";
+import backupsRepository from "../../backups/repositories/backups.repository.js";
+
+import rollbackWorker from "../queue/rollback.worker.js";
+
+import {
+  nextSequence,
+} from "../../../utils/sequence.js";
+
+import deploymentQueue from "../queue/deployment.queue.js";
+
+import deploymentWorker from "../queue/deployment.worker.js";
+
+class DeploymentService {
+  /*
+  -------------------------------------------------------
+  CREATE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async create(data, currentUser) {
+    /*
+    -------------------------------------------------------
+    LOAD PROJECT
+    -------------------------------------------------------
+    */
+
+    const project =
+      await projectRepository.findById(
+        data.project
+      );
+
+    if (!project) {
+      throw new AppError(
+        "Project not found.",
+        404
+      );
+    }
+
+    /*
+    -------------------------------------------------------
+    RESOLVE PROJECT SERVER
+    -------------------------------------------------------
+    */
+
+    const projectServerId =
+      project.server?._id ||
+      project.server;
+
+    if (!projectServerId) {
+      throw new AppError(
+        "Project server is not configured.",
+        409
+      );
+    }
+
+    if (
+      data.server &&
+      data.server.toString() !==
+        projectServerId.toString()
+    ) {
+      throw new AppError(
+        "Deployment server does not match the project server.",
+        409
+      );
+    }
+
+    const server =
+      await serverRepository.findById(
+        projectServerId
+      );
+
+    if (!server) {
+      throw new AppError(
+        "Server not found.",
+        404
+      );
+    }
+
+    /*
+    -------------------------------------------------------
+    DEPLOYMENT LOCK
+    -------------------------------------------------------
+    */
+
+    if (project.deploymentLocked) {
+      throw new AppError(
+        "Project deployment is currently locked.",
+        409
+      );
+    }
+
+    /*
+    -------------------------------------------------------
+    DEPLOYMENT NUMBER
+    -------------------------------------------------------
+    */
+
+    const deploymentNumber =
+      await nextSequence(
+        "deployment"
+      );
+
+    /*
+    -------------------------------------------------------
+    ENVIRONMENT SNAPSHOT
+    -------------------------------------------------------
+    */
+
+    const environmentSnapshot =
+      Array.isArray(
+        project.environmentVariables
+      )
+        ? project.environmentVariables.map(
+            (environment) => ({
+              key:
+                environment.key,
+
+              value:
+                environment.value,
+            })
+          )
+        : [];
+
+    /*
+    -------------------------------------------------------
+    RESOLVE DEPLOYMENT METHOD
+    -------------------------------------------------------
+    */
+
+    const deploymentMethod =
+      project.deploymentType ||
+      "pm2";
+
+    /*
+    -------------------------------------------------------
+    CREATE DEPLOYMENT SNAPSHOT
+    -------------------------------------------------------
+    */
+
+    const deployment =
+      await deploymentRepository.create({
+        project:
+          project._id,
+
+        server:
+          server._id,
+
+        deploymentNumber,
+
+        triggeredBy:
+          currentUser._id,
+
+        /*
+        -------------------------------------------------------
+        TRIGGER
+        -------------------------------------------------------
+        */
+
+        trigger:
+          data.trigger ||
+          "manual",
+
+        source:
+          data.source ||
+          "manual",
+
+        /*
+        -------------------------------------------------------
+        SOURCE SNAPSHOT
+        -------------------------------------------------------
+        */
+
+        repository:
+          project.repository ||
+          "",
+
+        branch:
+          project.branch ||
+          "main",
+
+        commitHash:
+          data.commitHash ||
+          project.lastCommitHash ||
+          "",
+
+        commitMessage:
+          data.commitMessage ||
+          project.lastCommitMessage ||
+          "",
+
+        commitAuthor:
+          data.commitAuthor ||
+          "",
+
+        /*
+        -------------------------------------------------------
+        COMMAND SNAPSHOT
+        -------------------------------------------------------
+        */
+
+        installCommand:
+          project.installCommand ||
+          "",
+
+        buildCommand:
+          project.buildCommand ||
+          "",
+
+        startCommand:
+          project.startCommand ||
+          "",
+
+        /*
+        -------------------------------------------------------
+        DIRECTORY SNAPSHOT
+        -------------------------------------------------------
+        */
+
+        buildDirectory:
+          project.workingDirectory ||
+          "",
+
+        publishDirectory:
+          project.publishDirectory ||
+          "",
+
+        deployedPath:
+          project.deploymentPath ||
+          "",
+
+        /*
+        -------------------------------------------------------
+        DEPLOYMENT SNAPSHOT
+        -------------------------------------------------------
+        */
+
+deploymentMethod,
+
+processName:
+  project.pm2Name ||
+  "",
+
+healthCheckUrl:
+  project.healthCheckUrl ||
+  "",
+
+healthCheckInterval:
+  project.healthCheckInterval ||
+  5,
+
+healthCheckRetries:
+  3,
+
+healthStatus:
+  "pending",
+
+environmentSnapshot,
+        rollbackDeployment:
+          data.rollbackDeployment ||
+          null,
+
+        rollbackAvailable:
+          false,
+
+        /*
+        -------------------------------------------------------
+        STATUS
+        -------------------------------------------------------
+        */
+
+        status:
+          "queued",
+
+        errorMessage:
+          "",
+
+        startedAt:
+          null,
+
+        finishedAt:
+          null,
+
+        duration:
+          0,
+
+        exitCode:
+          null,
+      });
+
+    /*
+    -------------------------------------------------------
+    PRE-DEPLOYMENT BACKUP
+    -------------------------------------------------------
+    */
+let preDeploymentBackup =
+  null;
+
+try {
+  preDeploymentBackup =
+    await backupsService.createAndWait(
+      {
+        project:
+          project._id,
+
+        type:
+          "project",
+
+        method:
+          "before-deployment",
+
+        filename:
+          `pre-deploy-${deploymentNumber}-${Date.now()}.tar.gz`,
+
+        path:
+          "/var/backups/forgepanel",
+
+        compression:
+          "tar.gz",
+      },
+
+      currentUser
+    );
+
+  /*
+  -------------------------------------------------------
+  LINK BACKUP TO DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  await deploymentRepository.update(
+    deployment._id,
+    {
+      preDeploymentBackup:
+        preDeploymentBackup._id,
+
+      rollbackAvailable:
+        true,
+    }
+  );
+
+  /*
+  -------------------------------------------------------
+  SYNC IN-MEMORY DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  deployment.preDeploymentBackup =
+    preDeploymentBackup._id;
+
+  deployment.rollbackAvailable =
+    true;
+} catch (error) {
+  await deploymentRepository.update(
+    deployment._id,
+    {
+      status:
+        "failed",
+
+      rollbackAvailable:
+        false,
+
+      errorMessage:
+        `Pre-deployment backup failed: ${error.message}`,
+
+      finishedAt:
+        new Date(),
+
+      duration:
+        0,
+    }
+  );
+
+  throw new AppError(
+    `Deployment cancelled because the pre-deployment backup failed: ${error.message}`,
+    500
+  );
+}
+
+    /*
+    -------------------------------------------------------
+    QUEUE DEPLOYMENT
+    -------------------------------------------------------
+    */
+
+  deploymentQueue.add({
+  projectId:
+    project._id,
+
+  deploymentId:
+    deployment._id,
+
+  handler: () =>
+    deploymentWorker.execute(
+      project,
+      server,
+      deployment
+    ),
+});
+
+    /*
+    -------------------------------------------------------
+    RESPONSE
+    -------------------------------------------------------
+    */
+
+    return {
+      ...deployment.toObject(),
+
+      status:
+        "queued",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  GET ALL DEPLOYMENTS
+  -------------------------------------------------------
+  */
+
+  async getAll(filter = {}) {
+    return deploymentRepository.findAll(
+      filter
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  GET DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async getById(id) {
+    const deployment =
+      await deploymentRepository.findById(
+        id
+      );
+
+    if (!deployment) {
+      throw new AppError(
+        "Deployment not found.",
+        404
+      );
+    }
+
+    return deployment;
+  }
+
+  /*
+  -------------------------------------------------------
+  GET PROJECT DEPLOYMENTS
+  -------------------------------------------------------
+  */
+
+  async getByProject(projectId) {
+    return deploymentRepository.findByProject(
+      projectId
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  GET SERVER DEPLOYMENTS
+  -------------------------------------------------------
+  */
+
+  async getByServer(serverId) {
+    return deploymentRepository.findByServer(
+      serverId
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  UPDATE DEPLOYMENT STATUS
+  -------------------------------------------------------
+  */
+
+  async updateStatus(id, status) {
+    await this.getById(id);
+
+    return deploymentRepository.updateStatus(
+      id,
+      status
+    );
+  }
+
+/*
+-------------------------------------------------------
+ROLLBACK DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async rollback(
+  id,
+  currentUser
+) {
+  /*
+  -------------------------------------------------------
+  LOAD TARGET DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  const targetDeployment =
+    await deploymentRepository.findSuccessfulById(
+      id
+    );
+
+  if (!targetDeployment) {
+    throw new AppError(
+      "Successful deployment not found.",
+      404
+    );
+  }
+
+  const project =
+    targetDeployment.project;
+
+  const server =
+    targetDeployment.server;
+/*
+-------------------------------------------------------
+RESOLVE CURRENT LIVE DEPLOYMENT
+-------------------------------------------------------
+*/
+
+const previousDeployment =
+  await deploymentRepository.findCurrentByProject(
+    project._id
+  );
+
+if (!previousDeployment) {
+  throw new AppError(
+    "Current live deployment could not be resolved.",
+    409
+  );
+}
+
+if (
+  previousDeployment._id.toString() ===
+  targetDeployment._id.toString()
+) {
+  throw new AppError(
+    "The selected deployment is already the current live deployment.",
+    409
+  );
+}
+  /*
+  -------------------------------------------------------
+  PROJECT LOCK
+  -------------------------------------------------------
+  */
+
+  if (project.deploymentLocked) {
+    throw new AppError(
+      "Project deployment is currently locked.",
+      409
+    );
+  }
+
+/*
+-------------------------------------------------------
+RESOLVE EXACT DEPLOYMENT BACKUP
+-------------------------------------------------------
+*/
+
+const backupId =
+  targetDeployment.preDeploymentBackup?._id ||
+  targetDeployment.preDeploymentBackup;
+
+if (!backupId) {
+  throw new AppError(
+    "This deployment does not have a linked pre-deployment backup.",
+    409
+  );
+}
+
+const backup =
+  await backupsRepository.findById(
+    backupId
+  );
+
+if (!backup) {
+  throw new AppError(
+    "The linked rollback backup was not found.",
+    404
+  );
+}
+
+if (
+  backup.status !==
+  "completed"
+) {
+  throw new AppError(
+    "The linked rollback backup is not completed.",
+    409
+  );
+}
+
+if (
+  backup.project.toString() !==
+  project._id.toString()
+) {
+  throw new AppError(
+    "Rollback backup does not belong to this project.",
+    409
+  );
+}
+
+  /*
+  -------------------------------------------------------
+  CREATE ROLLBACK DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  const deploymentNumber =
+    await nextSequence(
+      "deployment"
+    );
+
+  const rollbackDeployment =
+    await deploymentRepository.create({
+      deploymentNumber,
+
+      project:
+        project._id,
+
+      server:
+        server._id,
+
+      triggeredBy:
+        currentUser._id,
+
+      trigger:
+        "manual",
+
+      source:
+        "manual",
+
+      repository:
+        targetDeployment.repository,
+
+      branch:
+        targetDeployment.branch,
+
+      commitHash:
+        targetDeployment.commitHash,
+
+      commitMessage:
+        targetDeployment.commitMessage,
+
+      commitAuthor:
+        targetDeployment.commitAuthor,
+
+      installCommand:
+        targetDeployment.installCommand,
+
+      buildCommand:
+        targetDeployment.buildCommand,
+
+      startCommand:
+        targetDeployment.startCommand,
+
+      buildDirectory:
+        targetDeployment.buildDirectory,
+
+      publishDirectory:
+        targetDeployment.publishDirectory,
+
+      deployedPath:
+        targetDeployment.deployedPath,
+
+      deploymentMethod:
+        targetDeployment.deploymentMethod,
+
+      processName:
+        targetDeployment.processName,
+
+      environmentSnapshot:
+        targetDeployment.environmentSnapshot,
+
+      healthCheckUrl:
+        targetDeployment.healthCheckUrl,
+
+      healthCheckInterval:
+        targetDeployment.healthCheckInterval,
+
+      healthCheckRetries:
+        targetDeployment.healthCheckRetries,
+
+      healthStatus:
+        "pending",
+
+      rollbackDeployment:
+        targetDeployment._id,
+previousDeployment:
+  previousDeployment._id,
+      rollbackBackup:
+        backup._id,
+
+      rollbackAvailable:
+        false,
+
+      status:
+        "queued",
+    });
+
+  /*
+  -------------------------------------------------------
+  QUEUE ROLLBACK
+  -------------------------------------------------------
+  */
+
+  deploymentQueue.add({
+    projectId:
+      project._id,
+
+    deploymentId:
+      rollbackDeployment._id,
+
+   handler: () =>
+  rollbackWorker.execute(
+    project,
+    server,
+    rollbackDeployment,
+    backup,
+    previousDeployment
+  ),
+  });
+
+  return rollbackDeployment;
+}
+/*
+-------------------------------------------------------
+CANCEL DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async cancel(id) {
+  /*
+  -------------------------------------------------------
+  REMOVE FROM IN-MEMORY QUEUE
+  -------------------------------------------------------
+  */
+
+  const queueResult =
+    deploymentQueue.cancel(id);
+
+  if (
+    !queueResult.success &&
+    queueResult.reason ===
+      "running"
+  ) {
+    throw new AppError(
+      "Deployment has already started and cannot be cancelled.",
+      409
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  ATOMIC DATABASE CANCELLATION
+  -------------------------------------------------------
+  */
+
+  const deployment =
+    await deploymentRepository.cancelQueued(
+      id
+    );
+
+  if (deployment) {
+    return deployment;
+  }
+
+  /*
+  -------------------------------------------------------
+  RESOLVE CURRENT STATE
+  -------------------------------------------------------
+  */
+
+  const currentDeployment =
+    await this.getById(id);
+
+  if (
+    currentDeployment.status ===
+    "cancelled"
+  ) {
+    return currentDeployment;
+  }
+
+  if (
+    currentDeployment.status ===
+    "running"
+  ) {
+    throw new AppError(
+      "Deployment has already started and cannot be cancelled.",
+      409
+    );
+  }
+
+  throw new AppError(
+    `Deployment cannot be cancelled while status is "${currentDeployment.status}".`,
+    409
+  );
+}
+  /*
+  -------------------------------------------------------
+  DELETE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async delete(id) {
+    await this.getById(id);
+
+    return deploymentRepository.softDelete(
+      id
+    );
+  }
+}
+
+export default new DeploymentService();
+
+========================== END ==============================
+
+
+============================================================
+FILE: .\modules\deployments\repositories\deployments.repository.js
+============================================================
+
+import Deployment from "../../../models/Deployment.js";
+import mongoose from "mongoose";
+
+import DEPLOYMENT_CONSTANTS from "../constants/deployments.constants.js";
+class DeploymentRepository {
+  /*
+  -------------------------------------------------------
+  CREATE
+  -------------------------------------------------------
+  */
+
+  async create(data) {
+    return Deployment.create(data);
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND BY ID
+  -------------------------------------------------------
+  */
+
+  async findById(id) {
+    return Deployment.findOne({
+      _id: id,
+
+      isDeleted: false,
+    })
+      .populate("project")
+      .populate("server")
+      .populate("triggeredBy")
+      .populate("rollbackDeployment")
+.populate("rollbackBackup")
+.populate("preDeploymentBackup")
+.populate("previousDeployment");
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND ALL
+  -------------------------------------------------------
+  */
+
+  async findAll(filter = {}) {
+    return Deployment.find({
+      isDeleted: false,
+
+      ...filter,
+    })
+      .populate("project")
+      .populate("server")
+      .populate("triggeredBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+
+
+  /*
+-------------------------------------------------------
+FIND ALL CURRENT DEPLOYMENTS
+-------------------------------------------------------
+*/
+
+async findAllCurrent() {
+  return Deployment.find({
+    isCurrent:
+      true,
+
+    isDeleted:
+      false,
+  })
+    .populate("project")
+    .populate("server")
+    .sort({
+      createdAt:
+        -1,
+    });
+}
+  /*
+  -------------------------------------------------------
+  FIND BY PROJECT
+  -------------------------------------------------------
+  */
+
+  async findByProject(projectId) {
+    return Deployment.find({
+      project: projectId,
+
+      isDeleted: false,
+    })
+      .populate("server")
+      .populate("triggeredBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND BY SERVER
+  -------------------------------------------------------
+  */
+
+  async findByServer(serverId) {
+    return Deployment.find({
+      server: serverId,
+
+      isDeleted: false,
+    })
+      .populate("project")
+      .populate("triggeredBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+  /*
+  -------------------------------------------------------
+  FIND LATEST
+  -------------------------------------------------------
+  */
+
+  async findLatest(projectId) {
+    return Deployment.findOne({
+      project: projectId,
+
+      isDeleted: false,
+    })
+      .sort({
+        deploymentNumber: -1,
+      });
+  }
+/*
+-------------------------------------------------------
+CLAIM QUEUED DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async claimQueued(
+  id,
+  startedAt = new Date()
+) {
+  return Deployment.findOneAndUpdate(
+    {
+      _id: id,
+
+      isDeleted: false,
+
+      status: "queued",
+    },
+    {
+      $set: {
+        status: "running",
+
+        startedAt,
+
+        finishedAt: null,
+
+        duration: 0,
+
+        exitCode: null,
+
+        errorMessage: "",
+      },
+    },
+    {
+      new: true,
+
+      runValidators: true,
+    }
+  );
+}
+
+
+/*
+-------------------------------------------------------
+CANCEL QUEUED DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async cancelQueued(id) {
+  const finishedAt =
+    new Date();
+
+  return Deployment.findOneAndUpdate(
+    {
+      _id: id,
+
+      isDeleted: false,
+
+      status: "queued",
+    },
+    {
+      $set: {
+        status:
+          "cancelled",
+
+        finishedAt,
+
+        duration:
+          0,
+
+        exitCode:
+          null,
+
+        errorMessage:
+          "",
+      },
+    },
+    {
+      new: true,
+
+      runValidators: true,
+    }
+  );
+}
+
+/*
+-------------------------------------------------------
+FIND SUCCESSFUL DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async findSuccessfulById(id) {
+  return Deployment.findOne({
+    _id: id,
+
+    status: "success",
+
+    isDeleted: false,
+  })
+    .populate("project")
+    .populate("server")
+    .populate("triggeredBy")
+    .populate("rollbackDeployment")
+    .populate("previousDeployment")
+    .populate("preDeploymentBackup")
+    .populate("rollbackBackup");
+}
+
+
+
+
+/*
+-------------------------------------------------------
+FIND CURRENT LIVE DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async findCurrentLiveByProject(
+  projectId
+) {
+  return Deployment.findOne({
+    project: projectId,
+
+    status: "success",
+
+    isDeleted: false,
+  })
+    .sort({
+      finishedAt: -1,
+      createdAt: -1,
+    });
+}
+  /*
+  -------------------------------------------------------
+  UPDATE
+  -------------------------------------------------------
+  */
+
+  async update(id, data) {
+    return Deployment.findOneAndUpdate(
+      {
+        _id: id,
+
+        isDeleted: false,
+      },
+      {
+        $set: data,
+      },
+      {
+        new: true,
+
+        runValidators: true,
+      }
+    );
+  }
+
+
+
+
+
+
+  /*
+-------------------------------------------------------
+FIND CURRENT DEPLOYMENT
+-------------------------------------------------------
+*/
+
+async findCurrentByProject(
+  projectId
+) {
+  return Deployment.findOne({
+    project: projectId,
+
+    isCurrent: true,
+
+    isDeleted: false,
+  });
+}
+
+
+
+/*
+-------------------------------------------------------
+MARK CURRENT DEPLOYMENT
+-------------------------------------------------------
+*/
+
+/*
+-------------------------------------------------------
+MARK CURRENT DEPLOYMENT ATOMICALLY
+-------------------------------------------------------
+*/
+
+async markCurrent(
+  deploymentId,
+  projectId
+) {
+  const session =
+    await mongoose.startSession();
+
+  let currentDeployment =
+    null;
+
+  try {
+    await session.withTransaction(
+      async () => {
+        /*
+        -------------------------------------------------------
+        VALIDATE TARGET DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        const targetDeployment =
+          await Deployment.findOne({
+            _id:
+              deploymentId,
+
+            project:
+              projectId,
+
+            status:
+              "success",
+
+            isDeleted:
+              false,
+          }).session(session);
+
+        if (!targetDeployment) {
+          throw new Error(
+            "Successful deployment could not be marked as current."
+          );
+        }
+
+        /*
+        -------------------------------------------------------
+        CLEAR PREVIOUS CURRENT DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        await Deployment.updateMany(
+          {
+            project:
+              projectId,
+
+            isCurrent:
+              true,
+
+            isDeleted:
+              false,
+
+            _id: {
+              $ne:
+                targetDeployment._id,
+            },
+          },
+          {
+            $set: {
+              isCurrent:
+                false,
+            },
+          },
+          {
+            session,
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        MARK TARGET CURRENT
+        -------------------------------------------------------
+        */
+
+        currentDeployment =
+          await Deployment.findOneAndUpdate(
+            {
+              _id:
+                targetDeployment._id,
+
+              project:
+                projectId,
+
+              status:
+                "success",
+
+              isDeleted:
+                false,
+            },
+            {
+              $set: {
+                isCurrent:
+                  true,
+              },
+            },
+            {
+              new:
+                true,
+
+              runValidators:
+                true,
+
+              session,
+            }
+          );
+
+        if (!currentDeployment) {
+          throw new Error(
+            "Deployment current-state switch failed."
+          );
+        }
+      },
+    
+    
+     DEPLOYMENT_CONSTANTS
+    .CURRENT_SWITCH_TRANSACTION
+    );
+
+    return currentDeployment;
+  } finally {
+    await session.endSession();
+  }
+}
+  /*
+  -------------------------------------------------------
+  UPDATE STATUS
+  -------------------------------------------------------
+  */
+
+  async updateStatus(
+    id,
+    status
+  ) {
+    return Deployment.findOneAndUpdate(
+      {
+        _id: id,
+
+        isDeleted: false,
+      },
+      {
+        $set: {
+          status,
+        },
+      },
+      {
+        new: true,
+
+        runValidators: true,
+      }
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  SOFT DELETE
+  -------------------------------------------------------
+  */
+
+  async softDelete(id) {
+    return Deployment.findOneAndUpdate(
+      {
+        _id: id,
+
+        isDeleted: false,
+      },
+      {
+        $set: {
+          isDeleted: true,
+
+          deletedAt: new Date(),
+        },
+      },
+      {
+        new: true,
+      }
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  COUNT
+  -------------------------------------------------------
+  */
+
+  async count(filter = {}) {
+    return Deployment.countDocuments({
+      isDeleted: false,
+
+      ...filter,
+    });
+  }
+
+  /*
+  -------------------------------------------------------
+  EXISTS
+  -------------------------------------------------------
+  */
+
+  async exists(id) {
+    return Deployment.exists({
+      _id: id,
+
+      isDeleted: false,
+    });
+  }
+}
+
+export default new DeploymentRepository();
+
+========================== END ==============================
+
+
+============================================================
+FILE: .\modules\deployments\queue\deployment.queue.js
+============================================================
+
+class DeploymentQueue {
+  constructor() {
+    this.queue = [];
+
+    this.runningProjects = new Set();
+
+    this.runningDeployments = new Set();
+
+    this.processing = false;
+  }
+
+  /*
+  -------------------------------------------------------
+  ADD JOB
+  -------------------------------------------------------
+  */
+
+  add(job) {
+    if (!job?.projectId) {
+      throw new Error(
+        "Deployment queue projectId is required."
+      );
+    }
+
+    if (!job?.deploymentId) {
+      throw new Error(
+        "Deployment queue deploymentId is required."
+      );
+    }
+
+    if (typeof job.handler !== "function") {
+      throw new Error(
+        "Deployment queue handler is required."
+      );
+    }
+
+    const deploymentId =
+      job.deploymentId.toString();
+
+    const exists =
+      this.queue.some(
+        (queuedJob) =>
+          queuedJob.deploymentId.toString() ===
+          deploymentId
+      ) ||
+      this.runningDeployments.has(
+        deploymentId
+      );
+
+    if (exists) {
+      throw new Error(
+        "Deployment is already queued or running."
+      );
+    }
+
+    this.queue.push({
+      ...job,
+
+      projectId:
+        job.projectId.toString(),
+
+      deploymentId,
+    });
+
+    setImmediate(() => {
+      this.process();
+    });
+
+    return true;
+  }
+
+  /*
+  -------------------------------------------------------
+  PROCESS QUEUE
+  -------------------------------------------------------
+  */
+
+  async process() {
+    if (this.processing) {
+      return;
+    }
+
+    this.processing = true;
+
+    try {
+      while (this.queue.length > 0) {
+        const index =
+          this.queue.findIndex(
+            (job) =>
+              !this.runningProjects.has(
+                job.projectId
+              )
+          );
+
+        if (index === -1) {
+          break;
+        }
+
+        const job =
+          this.queue.splice(
+            index,
+            1
+          )[0];
+
+        this.runningProjects.add(
+          job.projectId
+        );
+
+        this.runningDeployments.add(
+          job.deploymentId
+        );
+
+        this.executeJob(job);
+      }
+    } finally {
+      this.processing = false;
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  EXECUTE JOB
+  -------------------------------------------------------
+  */
+
+  async executeJob(job) {
+    try {
+      await job.handler();
+    } catch (error) {
+      console.error(
+        `Deployment queue job ${job.deploymentId} failed:`,
+        error
+      );
+    } finally {
+      this.runningProjects.delete(
+        job.projectId
+      );
+
+      this.runningDeployments.delete(
+        job.deploymentId
+      );
+
+      setImmediate(() => {
+        this.process();
+      });
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CANCEL QUEUED DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  cancel(deploymentId) {
+    const normalizedDeploymentId =
+      deploymentId.toString();
+
+    if (
+      this.runningDeployments.has(
+        normalizedDeploymentId
+      )
+    ) {
+      return {
+        success: false,
+
+        reason: "running",
+      };
+    }
+
+    const index =
+      this.queue.findIndex(
+        (job) =>
+          job.deploymentId ===
+          normalizedDeploymentId
+      );
+
+    if (index === -1) {
+      return {
+        success: false,
+
+        reason: "not-found",
+      };
+    }
+
+    this.queue.splice(index, 1);
+
+    return {
+      success: true,
+
+      reason: "cancelled",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  CHECK QUEUED
+  -------------------------------------------------------
+  */
+
+  isQueued(deploymentId) {
+    const normalizedDeploymentId =
+      deploymentId.toString();
+
+    return this.queue.some(
+      (job) =>
+        job.deploymentId ===
+        normalizedDeploymentId
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  CHECK RUNNING
+  -------------------------------------------------------
+  */
+
+  isRunning(deploymentId) {
+    return this.runningDeployments.has(
+      deploymentId.toString()
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  STATS
+  -------------------------------------------------------
+  */
+
+  getStats() {
+    return {
+      queued:
+        this.queue.length,
+
+      running:
+        this.runningDeployments.size,
+
+      runningProjects: [
+        ...this.runningProjects,
+      ],
+
+      runningDeployments: [
+        ...this.runningDeployments,
+      ],
+
+      queuedDeployments:
+        this.queue.map(
+          (job) =>
+            job.deploymentId
+        ),
+    };
+  }
+}
+
+export default new DeploymentQueue();
+
+========================== END ==============================
+
+
+============================================================
+FILE: .\modules\deployments\queue\deployment.worker.js
+============================================================
+
+import deploymentEngine from "../engine/deployment.engine.js";
+
+import deploymentRepository from "../repositories/deployments.repository.js";
+
+import deploymentEvents from "../sockets/deployment.events.js";
+
+import projectRepository from "../../projects/repositories/project.repository.js";
+
+class DeploymentWorker {
+  /*
+  -------------------------------------------------------
+  EXECUTE DEPLOYMENT
+  -------------------------------------------------------
+  */
+
+  async execute(
+    project,
+    server,
+    deployment
+  ) {
+    const startedAt =
+      new Date();
+
+    let claimedDeployment =
+      null;
+
+    let deploymentError =
+      null;
+
+    let projectLocked =
+      false;
+
+    try {
+      /*
+      -------------------------------------------------------
+      ATOMICALLY CLAIM DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      claimedDeployment =
+        await deploymentRepository.claimQueued(
+          deployment._id,
+          startedAt
+        );
+
+      if (!claimedDeployment) {
+        console.warn(
+          `Deployment ${deployment._id} was not claimed because it is no longer queued.`
+        );
+
+        return {
+          skipped: true,
+
+          reason:
+            "deployment-not-queued",
+        };
+      }
+
+      /*
+      -------------------------------------------------------
+      USE CLAIMED SNAPSHOT
+      -------------------------------------------------------
+      */
+
+      deployment =
+        claimedDeployment;
+
+      /*
+      -------------------------------------------------------
+      EMIT RUNNING STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "running",
+
+        trigger:
+          deployment.trigger ||
+          "manual",
+
+        startedAt,
+      });
+
+      /*
+      -------------------------------------------------------
+      LOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          deploymentLocked:
+            true,
+
+          status:
+            "deploying",
+        }
+      );
+
+      projectLocked =
+        true;
+
+      /*
+      -------------------------------------------------------
+      EXECUTE DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      const results =
+        await deploymentEngine.execute(
+          project,
+          server,
+          deployment
+        );
+
+      /*
+      -------------------------------------------------------
+      FINISH TIME
+      -------------------------------------------------------
+      */
+
+      const finishedAt =
+        new Date();
+
+      const duration =
+        finishedAt.getTime() -
+        startedAt.getTime();
+
+      /*
+      -------------------------------------------------------
+      SYNC DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      deployment.status =
+        "success";
+
+      deployment.finishedAt =
+        finishedAt;
+
+      deployment.duration =
+        duration;
+
+      deployment.exitCode =
+        0;
+
+      /*
+      -------------------------------------------------------
+      MARK SUCCESS
+      -------------------------------------------------------
+      */
+
+      await deploymentRepository.update(
+        deployment._id,
+        {
+          status:
+            "success",
+
+          healthStatus:
+            deployment.healthStatus ||
+            "skipped",
+
+          exitCode:
+            0,
+
+          finishedAt,
+
+          duration,
+
+          errorMessage:
+            "",
+        }
+      );
+
+      /*
+      -------------------------------------------------------
+      MARK DEPLOYMENT CURRENT
+      -------------------------------------------------------
+      */
+
+      try {
+        const currentDeployment =
+          await deploymentRepository.markCurrent(
+            deployment._id,
+            project._id
+          );
+
+        if (!currentDeployment) {
+          throw new Error(
+            "Deployment current-state switch returned no deployment."
+          );
+        }
+
+        deployment.isCurrent =
+          true;
+      } catch (error) {
+        /*
+        -------------------------------------------------------
+        APPLICATION IS ALREADY LIVE
+
+        DO NOT FAIL THE DEPLOYMENT BECAUSE
+        CURRENT-STATE METADATA TRACKING FAILED.
+        -------------------------------------------------------
+        */
+
+        console.error(
+          `Deployment ${deployment._id} is live but current-state tracking failed:`,
+          error
+        );
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            errorMessage:
+              `Application deployed successfully, but current deployment tracking failed: ${error.message}`,
+          }
+        );
+      }
+
+      /*
+      -------------------------------------------------------
+      UPDATE PROJECT
+      -------------------------------------------------------
+      */
+
+      await projectRepository.update(
+        project._id,
+        {
+          status:
+            "running",
+
+          lastDeployment:
+            finishedAt,
+
+          lastSuccessfulDeployment:
+            finishedAt,
+
+          lastBuildStatus:
+            "success",
+        }
+      );
+
+      /*
+      -------------------------------------------------------
+      EMIT SUCCESS STATUS
+      -------------------------------------------------------
+      */
+
+      deploymentEvents.emitStatus({
+        deploymentId:
+          deployment._id,
+
+        projectId:
+          project._id,
+
+        serverId:
+          server._id,
+
+        status:
+          "success",
+
+        trigger:
+          deployment.trigger ||
+          "manual",
+
+        healthStatus:
+          deployment.healthStatus ||
+          "skipped",
+
+        isCurrent:
+          deployment.isCurrent ||
+          false,
+
+        finishedAt,
+
+        duration,
+      });
+
+      return results;
+    } catch (error) {
+      deploymentError =
+        error;
+
+      /*
+      -------------------------------------------------------
+      ONLY FAIL CLAIMED DEPLOYMENT
+      -------------------------------------------------------
+      */
+
+      if (claimedDeployment) {
+        const finishedAt =
+          new Date();
+
+        const duration =
+          finishedAt.getTime() -
+          startedAt.getTime();
+
+        /*
+        -------------------------------------------------------
+        SYNC DEPLOYMENT
+        -------------------------------------------------------
+        */
+
+        deployment.status =
+          "failed";
+
+        deployment.finishedAt =
+          finishedAt;
+
+        deployment.duration =
+          duration;
+
+        deployment.exitCode =
+          1;
+
+        /*
+        -------------------------------------------------------
+        MARK DEPLOYMENT FAILED
+        -------------------------------------------------------
+        */
+
+        await deploymentRepository.update(
+          deployment._id,
+          {
+            status:
+              "failed",
+
+            healthStatus:
+              deployment.healthStatus ===
+              "unhealthy"
+                ? "unhealthy"
+                : deployment.healthStatus ||
+                  "pending",
+
+            exitCode:
+              1,
+
+            errorMessage:
+              error.message ||
+              "Deployment failed.",
+
+            finishedAt,
+
+            duration,
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        UPDATE PROJECT FAILURE
+        -------------------------------------------------------
+        */
+
+        await projectRepository.update(
+          project._id,
+          {
+            status:
+              "errored",
+
+            lastDeployment:
+              finishedAt,
+
+            lastBuildStatus:
+              "failed",
+          }
+        );
+
+        /*
+        -------------------------------------------------------
+        EMIT FAILED STATUS
+        -------------------------------------------------------
+        */
+
+        deploymentEvents.emitStatus({
+          deploymentId:
+            deployment._id,
+
+          projectId:
+            project._id,
+
+          serverId:
+            server._id,
+
+          status:
+            "failed",
+
+          trigger:
+            deployment.trigger ||
+            "manual",
+
+          healthStatus:
+            deployment.healthStatus ||
+            "pending",
+
+          errorMessage:
+            error.message ||
+            "Deployment failed.",
+
+          finishedAt,
+
+          duration,
+        });
+      }
+
+      throw error;
+    } finally {
+      /*
+      -------------------------------------------------------
+      UNLOCK PROJECT
+      -------------------------------------------------------
+      */
+
+      if (projectLocked) {
+        try {
+          await projectRepository.update(
+            project._id,
+            {
+              deploymentLocked:
+                false,
+            }
+          );
+        } catch (unlockError) {
+          console.error(
+            `Failed to unlock project ${project._id}:`,
+            unlockError
+          );
+
+          if (!deploymentError) {
+            throw unlockError;
+          }
+        }
+      }
+    }
+  }
+}
+
+export default new DeploymentWorker();
+
+========================== END ==============================
+

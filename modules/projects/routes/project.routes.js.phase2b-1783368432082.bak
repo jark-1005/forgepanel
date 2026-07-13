@@ -1,0 +1,196 @@
+import { Router } from "express";
+
+import projectController from "../controllers/project.controller.js";
+
+import auth from "../../../middleware/auth.js";
+
+import validate from "../../../middleware/validate.js";
+
+import {
+  createProjectSchema,
+  updateProjectSchema,
+  projectRuntimeParamsSchema,
+  projectRuntimeLogsSchema,
+  projectHealthParamsSchema,
+  projectHealthHistoryQuerySchema,
+  projectFilesSchema,
+  projectFileContentSchema,
+  projectFileCreateSchema,
+  projectDirectoryCreateSchema,
+} from "../validators/project.validator.js";
+
+const router = Router();
+
+/*
+|--------------------------------------------------------------------------
+| Project Routes
+|--------------------------------------------------------------------------
+*/
+
+/* -------------------------------------------------------
+ * PROJECT COLLECTION
+ * ----------------------------------------------------- */
+
+router.post(
+  "/",
+  auth,
+  validate(createProjectSchema),
+  projectController.create
+);
+
+router.get(
+  "/",
+  auth,
+  projectController.getAll
+);
+
+/* -------------------------------------------------------
+ * PROJECT SERVER LOOKUP
+ * ----------------------------------------------------- */
+
+router.get(
+  "/server/:serverId",
+  auth,
+  projectController.getByServer
+);
+
+/* -------------------------------------------------------
+ * PROJECT RUNTIME
+ * ----------------------------------------------------- */
+
+router.get(
+  "/:projectId/runtime",
+  auth,
+  validate(projectRuntimeParamsSchema),
+  projectController.getRuntime
+);
+
+router.get(
+  "/:projectId/runtime/logs",
+  auth,
+  validate(projectRuntimeLogsSchema),
+  projectController.getRuntimeLogs
+);
+
+router.post(
+  "/:projectId/runtime/start",
+  auth,
+  validate(projectRuntimeParamsSchema),
+  projectController.startRuntime
+);
+
+router.post(
+  "/:projectId/runtime/stop",
+  auth,
+  validate(projectRuntimeParamsSchema),
+  projectController.stopRuntime
+);
+
+router.post(
+  "/:projectId/runtime/restart",
+  auth,
+  validate(projectRuntimeParamsSchema),
+  projectController.restartRuntime
+);
+
+router.post(
+  "/:projectId/runtime/reload",
+  auth,
+  validate(projectRuntimeParamsSchema),
+  projectController.reloadRuntime
+);
+
+/* -------------------------------------------------------
+ * PROJECT HEALTH
+ * ----------------------------------------------------- */
+
+router.get(
+  "/:projectId/health/history",
+  auth,
+  validate(projectHealthHistoryQuerySchema),
+  projectController.getHealthHistory
+);
+
+router.get(
+  "/:projectId/health/summary",
+  auth,
+  validate(projectHealthParamsSchema),
+  projectController.getHealthSummary
+);
+
+router.get(
+  "/:projectId/health",
+  auth,
+  validate(projectHealthParamsSchema),
+  projectController.getHealth
+);
+
+/* -------------------------------------------------------
+ * PROJECT FILE MANAGER
+ * ----------------------------------------------------- */
+
+router.get(
+  "/:projectId/files/content",
+  auth,
+  validate(projectFileContentSchema),
+  projectController.getProjectFileContent
+);
+
+router.post(
+  "/:projectId/files/directory",
+  auth,
+  validate(projectDirectoryCreateSchema),
+  projectController.createProjectDirectory
+);
+
+router.post(
+  "/:projectId/files",
+  auth,
+  validate(projectFileCreateSchema),
+  projectController.createProjectFile
+);
+
+router.get(
+  "/:projectId/files",
+  auth,
+  validate(projectFilesSchema),
+  projectController.getProjectFiles
+);
+
+/* -------------------------------------------------------
+ * PROJECT RESOURCE
+ * ----------------------------------------------------- */
+
+router.get(
+  "/:id",
+  auth,
+  projectController.getById
+);
+
+router.put(
+  "/:id",
+  auth,
+  validate(updateProjectSchema),
+  projectController.update
+);
+
+router.delete(
+  "/:id",
+  auth,
+  projectController.delete
+);
+
+router.patch(
+  "/:id/status",
+  auth,
+  projectController.updateStatus
+);
+
+router.post(
+  "/:id/deployment",
+  auth,
+  projectController.markDeployment
+);
+
+export default router;
+

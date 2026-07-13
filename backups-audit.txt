@@ -1,0 +1,889 @@
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\index.js
+============================================================
+
+export { default as controller } from "./controllers/backups.controller.js";
+export { default as service } from "./services/backups.service.js";
+export { default as repository } from "./repositories/backups.repository.js";
+import backupsSocket from "./sockets/backups.socket.js";
+
+export default function register(io) {
+    backupsSocket(io);
+}
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\constants\backups.constants.js
+============================================================
+
+// backups.constants.js
+
+export default {};
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\controllers\backups.controller.js
+============================================================
+
+import backupsService from "../services/backups.service.js";
+import { successResponse } from "../../../utils/response.js";
+
+class BackupsController {
+  /*
+  -------------------------------------------------------
+  CREATE
+  -------------------------------------------------------
+  */
+
+  async create(req, res, next) {
+    try {
+      const backup = await backupsService.create(
+        req.body,
+        req.user
+      );
+
+      return successResponse(
+        res,
+        backup,
+        "Backup created successfully.",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  GET ALL
+  -------------------------------------------------------
+  */
+
+  async getAll(req, res, next) {
+    try {
+      const backups =
+        await backupsService.getAll();
+
+      return successResponse(
+        res,
+        backups
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  GET BY ID
+  -------------------------------------------------------
+  */
+
+  async getById(req, res, next) {
+    try {
+      const backup =
+        await backupsService.getById(
+          req.params.id
+        );
+
+      return successResponse(
+        res,
+        backup
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  PROJECT BACKUPS
+  -------------------------------------------------------
+  */
+
+  async getByProject(req, res, next) {
+    try {
+      const backups =
+        await backupsService.getByProject(
+          req.params.projectId
+        );
+
+      return successResponse(
+        res,
+        backups
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  RESTORE
+  -------------------------------------------------------
+  */
+
+  async restore(req, res, next) {
+    try {
+      const backup =
+        await backupsService.restore(
+          req.params.id,
+          req.user
+        );
+
+      return successResponse(
+        res,
+        backup,
+        "Backup restored successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  DOWNLOAD
+  -------------------------------------------------------
+  */
+
+  async download(req, res, next) {
+    try {
+      const file =
+        await backupsService.download(
+          req.params.id
+        );
+
+      return res.download(file);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  DELETE
+  -------------------------------------------------------
+  */
+
+  async delete(req, res, next) {
+    try {
+      await backupsService.delete(
+        req.params.id
+      );
+
+      return successResponse(
+        res,
+        null,
+        "Backup deleted successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+export default new BackupsController();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\events\backups.events.js
+============================================================
+
+// backups.events.js
+
+export default {};
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\helpers\backups.engine.js
+============================================================
+
+import sshPool from "../../../integrations/ssh/ssh.pool.js";
+
+class BackupEngine {
+  /*
+  -------------------------------------------------------
+  CREATE BACKUP
+  -------------------------------------------------------
+  */
+
+  async create(backup, project, server) {
+    const ssh = await sshPool.get(server);
+
+    const backupFile = `${backup.path}/${backup.filename}`;
+
+    const command = `
+      mkdir -p "${backup.path}" &&
+      tar -czf "${backupFile}" \
+      -C "${project.deploymentPath}" .
+    `;
+
+    const result = await ssh.execute(command);
+
+    if (!result.success) {
+      throw new Error(result.stderr);
+    }
+
+    return backupFile;
+  }
+
+  /*
+  -------------------------------------------------------
+  RESTORE
+  -------------------------------------------------------
+  */
+
+  async restore(backup, project, server) {
+    const ssh = await sshPool.get(server);
+
+    const command = `
+      tar -xzf "${backup.path}/${backup.filename}" \
+      -C "${project.deploymentPath}"
+    `;
+
+    const result = await ssh.execute(command);
+
+    if (!result.success) {
+      throw new Error(result.stderr);
+    }
+
+    return true;
+  }
+
+  /*
+  -------------------------------------------------------
+  VERIFY
+  -------------------------------------------------------
+  */
+
+  async verify(backup, server) {
+    const ssh = await sshPool.get(server);
+
+    const result = await ssh.execute(
+      `sha256sum "${backup.path}/${backup.filename}"`
+    );
+
+    if (!result.success) {
+      throw new Error(result.stderr);
+    }
+
+    return result.stdout.split(" ")[0];
+  }
+
+  /*
+  -------------------------------------------------------
+  REMOVE
+  -------------------------------------------------------
+  */
+
+  async remove(backup, server) {
+    const ssh = await sshPool.get(server);
+
+    const result = await ssh.execute(
+      `rm -f "${backup.path}/${backup.filename}"`
+    );
+
+    if (!result.success) {
+      throw new Error(result.stderr);
+    }
+
+    return true;
+  }
+}
+
+export default new BackupEngine();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\helpers\backups.helpers.js
+============================================================
+
+// backups.helpers.js
+
+export default {};
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\jobs\backups.cleanup.js
+============================================================
+
+import backupRepository from "../repositories/backups.repository.js";
+
+class BackupsCleanup {
+  start() {
+    setInterval(async () => {
+      // Delete expired backups
+    }, 1000 * 60 * 60 * 24);
+  }
+}
+
+export default new BackupsCleanup();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\jobs\backups.job.js
+============================================================
+
+class BackupsJob {
+  start() {
+    setInterval(async () => {
+      // Daily backup scheduler
+    }, 1000 * 60 * 60 * 24);
+  }
+}
+
+export default new BackupsJob();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\queue\backups.queue.js
+============================================================
+
+class BackupsQueue {
+  constructor() {
+    this.queue = [];
+    this.running = false;
+  }
+
+  async add(job) {
+    this.queue.push(job);
+
+    if (!this.running) {
+      this.process();
+    }
+  }
+
+  async process() {
+    this.running = true;
+
+    while (this.queue.length) {
+      const job = this.queue.shift();
+
+      try {
+        await job.handler();
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    this.running = false;
+  }
+}
+
+export default new BackupsQueue();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\queue\backups.worker.js
+============================================================
+
+import backupEngine from "../helpers/backup.engine.js";
+import backupRepository from "../repositories/backups.repository.js";
+
+class BackupsWorker {
+  async execute(io,
+    backup,
+    project,
+    server
+  ) {
+    try {
+      await backupRepository.update(
+        backup._id,
+        {
+          status: "creating",
+        }
+      );
+
+      await backupEngine.create(
+        backup,
+        project,
+        server
+      );
+
+      await backupRepository.update(
+        backup._id,
+        {
+          status: "completed",
+        }
+      );
+    } catch (error) {
+      await backupRepository.update(
+        backup._id,
+        {
+          status: "failed",
+          errorMessage:
+            error.message,
+        }
+      );
+
+      throw error;
+    }
+  }
+}
+
+export default new BackupsWorker();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\repositories\backups.repository.js
+============================================================
+
+import Backup from "../../../models/Backup.js";
+
+class BackupRepository {
+  async create(data) {
+    return Backup.create(data);
+  }
+
+  async findAll(filter = {}) {
+    return Backup.find(filter)
+      .populate("project")
+      .populate("server")
+      .populate("createdBy")
+      .sort({
+        createdAt: -1,
+      });
+  }
+
+  async findById(id) {
+    return Backup.findById(id)
+      .populate("project")
+      .populate("server")
+      .populate("createdBy");
+  }
+
+  async findByProject(projectId) {
+    return Backup.find({
+      project: projectId,
+      isDeleted: false,
+    }).sort({
+      createdAt: -1,
+    });
+  }
+
+  async update(id, data) {
+    return Backup.findByIdAndUpdate(
+      id,
+      data,
+      {
+        new: true,
+      }
+    );
+  }
+
+  async softDelete(id) {
+    return Backup.findByIdAndUpdate(
+      id,
+      {
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+      {
+        new: true,
+      }
+    );
+  }
+
+  async deleteMany(filter) {
+    return Backup.deleteMany(filter);
+  }
+}
+
+export default new BackupRepository();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\routes\backups.routes.js
+============================================================
+
+import { Router } from "express";
+
+import auth from "../../../middleware/auth.js";
+import validate from "../../../middleware/validate.js";
+
+import backupsController from "../controllers/backups.controller.js";
+
+import {
+  createBackupSchema,
+} from "../validators/backups.validator.js";
+
+const router = Router();
+
+router.post(
+  "/",
+  auth,
+  validate(createBackupSchema),
+  backupsController.create
+);
+
+router.get(
+  "/",
+  auth,
+  backupsController.getAll
+);
+
+router.get(
+  "/:id",
+  auth,
+  backupsController.getById
+);
+
+router.get(
+  "/project/:projectId",
+  auth,
+  backupsController.getByProject
+);
+
+router.post(
+  "/:id/restore",
+  auth,
+  backupsController.restore
+);
+
+router.get(
+  "/:id/download",
+  auth,
+  backupsController.download
+);
+
+router.delete(
+  "/:id",
+  auth,
+  backupsController.delete
+);
+
+export default router;
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\services\backups.service.js
+============================================================
+
+import backupRepository from "../repositories/backups.repository.js";
+import projectRepository from "../../projects/repositories/project.repository.js";
+import serverRepository from "../../servers/repositories/server.repository.js";
+
+import backupEngine from "../helpers/backup.engine.js";
+
+import AppError from "../../../utils/AppError.js";
+
+class BackupsService {
+  /*
+  -------------------------------------------------------
+  CREATE BACKUP
+  -------------------------------------------------------
+  */
+
+  async create(data, currentUser) {
+    const project = await projectRepository.findById(
+      data.project
+    );
+
+    if (!project) {
+      throw new AppError("Project not found.", 404);
+    }
+
+    const server = await serverRepository.findById(
+      project.server
+    );
+
+    if (!server) {
+      throw new AppError("Server not found.", 404);
+    }
+
+    const backup = await backupRepository.create({
+      ...data,
+      server: server._id,
+      createdBy: currentUser._id,
+      status: "queued",
+    });
+
+  await backupsQueue.add({
+    handler: () =>
+        backupsWorker.execute(
+            backup,
+            project,
+            server
+        ),
+});
+
+    return backupRepository.update(
+      backup._id,
+      {
+        status: "completed",
+      }
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  GET ALL
+  -------------------------------------------------------
+  */
+
+  async getAll(filter = {}) {
+    return backupRepository.findAll(filter);
+  }
+
+  /*
+  -------------------------------------------------------
+  GET BY ID
+  -------------------------------------------------------
+  */
+
+  async getById(id) {
+    const backup =
+      await backupRepository.findById(id);
+
+    if (!backup) {
+      throw new AppError(
+        "Backup not found.",
+        404
+      );
+    }
+
+    return backup;
+  }
+
+  /*
+  -------------------------------------------------------
+  GET PROJECT BACKUPS
+  -------------------------------------------------------
+  */
+
+  async getByProject(projectId) {
+    return backupRepository.findByProject(
+      projectId
+    );
+  }
+
+  /*
+  -------------------------------------------------------
+  DELETE
+  -------------------------------------------------------
+  */
+
+  async delete(id) {
+    return backupRepository.softDelete(id);
+  }
+}
+
+export default new BackupsService();
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\sockets\backups.socket.js
+============================================================
+
+import backupsRepository from "../repositories/backups.repository.js";
+
+export default function backupsSocket(io) {
+  io.on("connection", (socket) => {
+    /*
+    ------------------------------------------
+    JOIN PROJECT ROOM
+    ------------------------------------------
+    */
+
+    socket.on(
+      "backups:join",
+      ({ projectId }) => {
+        socket.join(`backups:${projectId}`);
+      }
+    );
+
+    /*
+    ------------------------------------------
+    LEAVE PROJECT ROOM
+    ------------------------------------------
+    */
+
+    socket.on(
+      "backups:leave",
+      ({ projectId }) => {
+        socket.leave(`backups:${projectId}`);
+      }
+    );
+
+    /*
+    ------------------------------------------
+    GET LATEST BACKUPS
+    ------------------------------------------
+    */
+
+    socket.on(
+      "backups:list",
+      async ({ projectId }) => {
+        const backups =
+          await backupsRepository.findByProject(
+            projectId
+          );
+
+        socket.emit(
+          "backups:list",
+          backups
+        );
+      }
+    );
+  });
+}
+
+============================================================
+FILE: H:\forgepanel\backend\modules\backups\validators\backups.validator.js
+============================================================
+
+import Joi from "joi";
+
+export const createBackupSchema = Joi.object({
+  project: Joi.string()
+    .hex()
+    .length(24)
+    .required(),
+
+  type: Joi.string()
+    .valid(
+      "project",
+      "database",
+      "full-server"
+    )
+    .default("project"),
+
+  filename: Joi.string().required(),
+
+  path: Joi.string().required(),
+
+  compression: Joi.string()
+    .valid(
+      "zip",
+      "tar",
+      "tar.gz"
+    )
+    .default("tar.gz"),
+
+  method: Joi.string()
+    .valid(
+      "manual",
+      "scheduled",
+      "before-deployment"
+    )
+    .default("manual"),
+});
+
+export const restoreBackupSchema =
+  Joi.object({
+    id: Joi.string()
+      .hex()
+      .length(24)
+      .required(),
+  });
+
+export const deleteBackupSchema =
+  Joi.object({
+    id: Joi.string()
+      .hex()
+      .length(24)
+      .required(),
+  });
+
+============================================================
+FILE: H:\forgepanel\backend\models\Backup.js
+============================================================
+
+import mongoose from "mongoose";
+
+const backupSchema = new mongoose.Schema(
+  {
+    project: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      required: true,
+      index: true,
+    },
+
+    filename: {
+      type: String,
+      required: true,
+    },
+    server: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "Server",
+  required: true,
+  index: true,
+},
+createdBy: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "User",
+  required: true,
+},
+type: {
+  type: String,
+  enum: [
+    "project",
+    "database",
+    "full-server",
+  ],
+  default: "project",
+},
+
+    path: {
+      type: String,
+      required: true,
+    },
+
+    size: {
+      type: Number,
+      default: 0,
+    },
+
+    checksum: String,
+restoredAt: Date,
+
+restoredBy: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "User",
+},
+errorMessage: {
+  type: String,
+  default: "",
+},
+method: {
+  type: String,
+  enum: [
+    "manual",
+    "scheduled",
+    "before-deployment",
+  ],
+  default: "manual",
+},
+compression: {
+  type: String,
+  enum: [
+    "zip",
+    "tar",
+    "tar.gz",
+  ],
+  default: "tar.gz",
+},
+isDeleted: {
+  type: Boolean,
+  default: false,
+},
+
+deletedAt: Date,
+    status: {
+      type: String,
+      enum: [
+  "queued",
+  "creating",
+  "completed",
+  "failed",
+  "restoring",
+],
+      default: "creating",
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+
+backupSchema.index({
+  project: 1,
+  createdAt: -1,
+});
+
+backupSchema.index({
+  server: 1,
+  createdAt: -1,
+});
+export default mongoose.model("Backup", backupSchema);

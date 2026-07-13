@@ -1,0 +1,1096 @@
+﻿
+=======================================================
+H:\forgepanel\backend\modules\filesystem\index.js
+=======================================================
+export { default as controller } from "./controllers/filesystem.controller.js";
+export { default as service } from "./services/filesystem.service.js";
+export { default as repository } from "./repositories/filesystem.repository.js";
+import filesystemRoutes from "./routes/filesystem.routes.js";
+
+export default {
+  path: "/filesystem",
+  router: filesystemRoutes,
+};
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\constants\filesystem.constants.js
+=======================================================
+// filesystem.constants.js
+
+export default {};
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\controllers\filesystem.controller.js
+=======================================================
+import filesystemService from "../services/filesystem.service.js";
+import { successResponse } from "../../../utils/response.js";
+
+class FileSystemController {
+  /*
+  -------------------------------------------------------
+  LIST DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async list(req, res, next) {
+    try {
+      const files = await filesystemService.list(
+        req.params.serverId,
+        req.query.path || "/"
+      );
+
+      return successResponse(
+        res,
+        files,
+        "Directory loaded successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  FILE DETAILS
+  -------------------------------------------------------
+  */
+
+  async stat(req, res, next) {
+    try {
+      const stat = await filesystemService.stat(
+        req.params.serverId,
+        req.query.path
+      );
+
+      return successResponse(res, stat);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  READ FILE
+  -------------------------------------------------------
+  */
+
+  async read(req, res, next) {
+    try {
+      const content = await filesystemService.read(
+        req.params.serverId,
+        req.query.path
+      );
+
+      return successResponse(res, content);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  WRITE FILE
+  -------------------------------------------------------
+  */
+
+  async write(req, res, next) {
+    try {
+      const result = await filesystemService.write(
+        req.params.serverId,
+        req.body.path,
+        req.body.content
+      );
+
+      return successResponse(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CREATE DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async mkdir(req, res, next) {
+    try {
+      const result = await filesystemService.mkdir(
+        req.params.serverId,
+        req.body.path
+      );
+
+      return successResponse(
+        res,
+        result,
+        "Folder created successfully.",
+        201
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  RENAME
+  -------------------------------------------------------
+  */
+
+  async rename(req, res, next) {
+    try {
+      const result = await filesystemService.rename(
+        req.params.serverId,
+        req.body.oldPath,
+        req.body.newPath
+      );
+
+      return successResponse(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  DELETE
+  -------------------------------------------------------
+  */
+
+  async delete(req, res, next) {
+    try {
+      const result = await filesystemService.delete(
+        req.params.serverId,
+        req.body.path
+      );
+
+      return successResponse(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  CHMOD
+  -------------------------------------------------------
+  */
+
+  async chmod(req, res, next) {
+    try {
+      const result = await filesystemService.chmod(
+        req.params.serverId,
+        req.body.path,
+        req.body.mode
+      );
+
+      return successResponse(res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  UPLOAD
+  -------------------------------------------------------
+  */
+
+  async upload(req, res, next) {
+    try {
+      const result = await filesystemService.upload(
+        req.params.serverId,
+        req.file.path,
+        req.body.remotePath
+      );
+
+      return successResponse(
+        res,
+        result,
+        "Upload completed successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /*
+  -------------------------------------------------------
+  DOWNLOAD
+  -------------------------------------------------------
+  */
+
+  async download(req, res, next) {
+    try {
+      const result = await filesystemService.download(
+        req.params.serverId,
+        req.query.remotePath,
+        req.query.localPath
+      );
+
+      return successResponse(
+        res,
+        result,
+        "Download completed successfully."
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+  /*
+-------------------------------------------------------
+SEARCH
+-------------------------------------------------------
+*/
+
+async search(req, res, next) {
+  try {
+    const files =
+      await filesystemService.search(
+        req.params.serverId,
+        req.query.directory || "/",
+        req.query.keyword
+      );
+
+    return successResponse(
+      res,
+      files,
+      "Search completed successfully."
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async deleteRecursive(req,res,next){
+
+    try{
+
+        const result =
+            await filesystemService.deleteRecursive(
+                req.params.serverId,
+                req.body.path
+            );
+
+        return successResponse(res,result);
+
+    }catch(error){
+
+        next(error);
+
+    }
+
+}
+
+async copy(req, res, next) {
+  try {
+    const result = await filesystemService.copy(
+      req.params.serverId,
+      req.body.source,
+      req.body.destination
+    );
+
+    return successResponse(
+      res,
+      result,
+      "Copied successfully."
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async move(req, res, next) {
+  try {
+    const result = await filesystemService.move(
+      req.params.serverId,
+      req.body.source,
+      req.body.destination
+    );
+
+    return successResponse(
+      res,
+      result,
+      "Moved successfully."
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async zip(req, res, next) {
+  try {
+    const result = await filesystemService.zip(
+      req.params.serverId,
+      req.body.source,
+      req.body.archive
+    );
+
+    return successResponse(
+      res,
+      result,
+      "Archive created successfully."
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async unzip(req, res, next) {
+  try {
+    const result = await filesystemService.unzip(
+      req.params.serverId,
+      req.body.archive,
+      req.body.destination
+    );
+
+    return successResponse(
+      res,
+      result,
+      "Archive extracted successfully."
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+async preview(req, res, next) {
+  try {
+    const preview =
+      await filesystemService.preview(
+        req.params.serverId,
+        req.query.path
+      );
+
+    return successResponse(res, preview);
+  } catch (error) {
+    next(error);
+  }
+}
+
+}
+
+
+export default new FileSystemController();
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\events\filesystem.events.js
+=======================================================
+// filesystem.events.js
+
+export default {};
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\helpers\filesystem.commands.js
+=======================================================
+export const commands = {
+  deleteRecursive: (path) => `rm -rf "${path}"`,
+  copy: (src, dest) => `cp -r "${src}" "${dest}"`,
+  move: (src, dest) => `mv "${src}" "${dest}"`,
+  zip: (src, archive) => `zip -r "${archive}" "${src}"`,
+  unzip: (archive, dest) => `unzip "${archive}" -d "${dest}"`,
+};
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\helpers\filesystem.helpers.js
+=======================================================
+// filesystem.helpers.js
+
+export default {};
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\repositories\filesystem.repository.js
+=======================================================
+import FileOperation from "../../../models/FileOperation.js";
+
+class FilesRepository {
+
+    async create(data){
+        return FileOperation.create(data);
+    }
+
+    async history(serverId, limit = 100){
+        return FileOperation.find({
+            server:serverId
+        })
+        .sort({createdAt:-1})
+        .limit(limit);
+    }
+
+}
+
+export default new FilesRepository();
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\routes\filesystem.routes.js
+=======================================================
+import { Router } from "express";
+
+import filesystemController from "../controllers/filesystem.controller.js";
+
+import auth from "../../../middleware/auth.js";
+
+const router = Router();
+
+/*
+-------------------------------------------------------
+LIST DIRECTORY
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/list",
+  auth,
+  filesystemController.list
+);
+
+/*
+-------------------------------------------------------
+FILE INFO
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/stat",
+  auth,
+  filesystemController.stat
+);
+
+/*
+-------------------------------------------------------
+READ FILE
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/read",
+  auth,
+  filesystemController.read
+);
+
+/*
+-------------------------------------------------------
+WRITE FILE
+-------------------------------------------------------
+*/
+
+router.post(
+  "/:serverId/write",
+  auth,
+  filesystemController.write
+);
+
+/*
+-------------------------------------------------------
+CREATE DIRECTORY
+-------------------------------------------------------
+*/
+
+router.post(
+  "/:serverId/mkdir",
+  auth,
+  filesystemController.mkdir
+);
+
+/*
+-------------------------------------------------------
+UPLOAD
+-------------------------------------------------------
+*/
+
+router.post(
+  "/:serverId/upload",
+  auth,
+  filesystemController.upload
+);
+
+/*
+-------------------------------------------------------
+DOWNLOAD
+-------------------------------------------------------
+*/
+
+router.get(
+  "/:serverId/download",
+  auth,
+  filesystemController.download
+);
+
+/*
+-------------------------------------------------------
+RENAME
+-------------------------------------------------------
+*/
+
+router.put(
+  "/:serverId/rename",
+  auth,
+  filesystemController.rename
+);
+
+/*
+-------------------------------------------------------
+DELETE
+-------------------------------------------------------
+*/
+
+router.delete(
+  "/:serverId/delete",
+  auth,
+  filesystemController.delete
+);
+
+/*
+-------------------------------------------------------
+CHMOD
+-------------------------------------------------------
+*/
+
+router.patch(
+  "/:serverId/chmod",
+  auth,
+  filesystemController.chmod
+);
+
+router.get(
+    "/:serverId/search",
+    auth,
+    filesystemController.search
+);
+
+
+router.delete(
+    "/:serverId/delete-recursive",
+    auth,
+    filesystemController.deleteRecursive
+);
+
+
+
+router.post(
+  "/:serverId/copy",
+  auth,
+  validate(copySchema),
+  filesystemController.copy
+);
+
+router.post(
+  "/:serverId/move",
+  auth,
+  validate(moveSchema),
+  filesystemController.move
+);
+
+router.post(
+  "/:serverId/zip",
+  auth,
+  validate(zipSchema),
+  filesystemController.zip
+);
+
+router.post(
+  "/:serverId/unzip",
+  auth,
+  validate(unzipSchema),
+  filesystemController.unzip
+);
+
+router.get(
+    "/:serverId/preview",
+    auth,
+    filesystemController.preview
+);
+export default router;
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\services\filesystem.service.js
+=======================================================
+import serverRepository from "../../servers/repositories/server.repository.js";
+import sshPool from "../../../integrations/ssh/ssh.pool.js";
+import AppError from "../../../utils/AppError.js";
+
+class FileSystemService {
+  async getSFTP(serverId) {
+    const server = await serverRepository.findById(serverId);
+
+    if (!server) {
+      throw new AppError("Server not found.", 404);
+    }
+
+    return await sshPool.sftp(server);
+  }
+
+  /*
+  -------------------------------------------------------
+  LIST DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async list(serverId, path = "/") {
+    const sftp = await this.getSFTP(serverId);
+
+    return sftp.list(path);
+  }
+
+  /*
+  -------------------------------------------------------
+  FILE INFO
+  -------------------------------------------------------
+  */
+
+  async stat(serverId, path) {
+    const sftp = await this.getSFTP(serverId);
+
+    return sftp.stat(path);
+  }
+
+  /*
+  -------------------------------------------------------
+  READ FILE
+  -------------------------------------------------------
+  */
+
+  async read(serverId, path) {
+    const sftp = await this.getSFTP(serverId);
+
+    return sftp.read(path);
+  }
+
+  /*
+  -------------------------------------------------------
+  WRITE FILE
+  -------------------------------------------------------
+  */
+
+  async write(serverId, path, content) {
+    const sftp = await this.getSFTP(serverId);
+
+    await sftp.write(path, content);
+
+    return {
+      success: true,
+      message: "File saved successfully.",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  DELETE FILE
+  -------------------------------------------------------
+  */
+
+  async delete(serverId, path) {
+    const sftp = await this.getSFTP(serverId);
+
+    await sftp.delete(path);
+
+    return {
+      success: true,
+      message: "File deleted successfully.",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  CREATE DIRECTORY
+  -------------------------------------------------------
+  */
+
+  async mkdir(serverId, path) {
+    const sftp = await this.getSFTP(serverId);
+
+    await sftp.mkdir(path);
+
+    return {
+      success: true,
+      message: "Folder created successfully.",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  RENAME
+  -------------------------------------------------------
+  */
+
+  async rename(serverId, oldPath, newPath) {
+    const sftp = await this.getSFTP(serverId);
+
+    await sftp.rename(oldPath, newPath);
+
+    return {
+      success: true,
+      message: "Renamed successfully.",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  CHMOD
+  -------------------------------------------------------
+  */
+
+  async chmod(serverId, path, mode) {
+    const sftp = await this.getSFTP(serverId);
+
+    await sftp.chmod(path, mode);
+
+    return {
+      success: true,
+      message: "Permissions updated.",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  UPLOAD
+  -------------------------------------------------------
+  */
+
+  async upload(serverId, localPath, remotePath,onProgress) {
+    const sftp = await this.getSFTP(serverId);
+
+    await sftp.upload(localPath, remotePath);
+
+    return {
+      success: true,
+      message: "Upload completed.",
+    };
+  }
+
+  /*
+  -------------------------------------------------------
+  DOWNLOAD
+  -------------------------------------------------------
+  */
+
+  async download(serverId, remotePath, localPath, onProgress) {
+    const sftp = await this.getSFTP(serverId);
+
+    await sftp.download(remotePath, localPath);
+
+    return {
+      success: true,
+      message: "Download completed.",
+    };
+  }
+
+  /*
+-------------------------------------------------------
+SEARCH
+-------------------------------------------------------
+*/
+
+async search(serverId, directory, keyword) {
+  const ssh = await this.getSSH(serverId);
+
+  const result = await ssh.execute(
+    `find "${directory}" -iname "*${keyword}*"`
+  );
+
+  return result.stdout
+    .split("\n")
+    .filter(Boolean);
+}
+
+async deleteRecursive(serverId, path) {
+
+    const ssh = await this.getSSH(serverId);
+
+    await ssh.execute(
+        `rm -rf "${path}"`
+    );
+
+    return {
+        success:true
+    };
+
+}
+
+
+
+async copy(serverId, source, destination){
+
+    const ssh = await this.getSSH(serverId);
+
+    await ssh.execute(
+        `cp -r "${source}" "${destination}"`
+    );
+
+    return {
+        success:true
+    };
+
+}
+
+
+
+async move(serverId, source, destination){
+
+    const ssh = await this.getSSH(serverId);
+
+    await ssh.execute(
+        `mv "${source}" "${destination}"`
+    );
+
+    return {
+        success:true
+    };
+
+}
+
+
+async zip(serverId, source, archive){
+
+    const ssh = await this.getSSH(serverId);
+
+    await ssh.execute(
+        `zip -r "${archive}" "${source}"`
+    );
+
+}
+
+
+async unzip(serverId, archive, destination){
+
+    const ssh = await this.getSSH(serverId);
+
+    await ssh.execute(
+        `unzip "${archive}" -d "${destination}"`
+    );
+
+}
+
+
+/*
+-------------------------------------------------------
+PREVIEW
+-------------------------------------------------------
+*/
+
+async preview(serverId, path) {
+  const content = await this.read(serverId, path);
+
+  return {
+    path,
+    preview: content.substring(0, 50000),
+  };
+}
+
+/*
+-------------------------------------------------------
+TAIL LOG
+-------------------------------------------------------
+*/
+
+async tail(serverId, path, onData) {
+  const ssh = await this.getSSH(serverId);
+
+  return ssh.executeStream(
+    `tail -f "${path}"`,
+    (chunk) => {
+      onData(chunk.toString());
+    }
+  );
+}
+}
+
+
+export default new FileSystemService(); 
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\sockets\filesystem.socket.js
+=======================================================
+import filesystemService from "../services/filesystem.service.js";
+
+export default function filesystemSocket(io) {
+  io.on("connection", (socket) => {
+    /*
+    -------------------------------------------------------
+    UPLOAD
+    -------------------------------------------------------
+    */
+
+    socket.on(
+      "filesystem:upload",
+      async (payload) => {
+        try {
+          const result =
+            await filesystemService.upload(
+              payload.serverId,
+              payload.localPath,
+              payload.remotePath,
+              (progress) => {
+                socket.emit(
+                  "filesystem:upload-progress",
+                  progress
+                );
+              }
+            );
+
+          socket.emit(
+            "filesystem:upload-complete",
+            result
+          );
+        } catch (error) {
+          socket.emit(
+            "filesystem:error",
+            error.message
+          );
+        }
+      }
+    );
+socket.on(
+    "filesystem:tail",
+    async(payload)=>{
+
+    }
+);
+
+
+/*
+-------------------------------------------------------
+TAIL LOGS
+-------------------------------------------------------
+*/
+
+socket.on(
+  "filesystem:tail",
+  async ({ serverId, path }) => {
+    try {
+      await filesystemService.tail(
+        serverId,
+        path,
+        (line) => {
+          socket.emit(
+            "filesystem:tail-data",
+            line
+          );
+        }
+      );
+    } catch (error) {
+      socket.emit(
+        "filesystem:error",
+        error.message
+      );
+    }
+  }
+);
+
+socket.on("filesystem:tail-stop", () => {
+    // close ssh stream here
+});
+    /*
+    -------------------------------------------------------
+    DOWNLOAD
+    -------------------------------------------------------
+    */
+
+    socket.on(
+      "filesystem:download",
+      async (payload) => {
+        try {
+          const result =
+            await filesystemService.download(
+              payload.serverId,
+              payload.remotePath,
+              payload.localPath,
+              (progress) => {
+                socket.emit(
+                  "filesystem:download-progress",
+                  progress
+                );
+              }
+            );
+
+          socket.emit(
+            "filesystem:download-complete",
+            result
+          );
+        } catch (error) {
+          socket.emit(
+            "filesystem:error",
+            error.message
+          );
+        }
+      }
+    );
+  });
+}
+
+=======================================================
+H:\forgepanel\backend\modules\filesystem\validators\filesystem.validator.js
+=======================================================
+import Joi from "joi";
+
+export const listSchema = Joi.object({
+  path: Joi.string().default("/"),
+});
+
+export const statSchema = Joi.object({
+  path: Joi.string().required(),
+});
+
+export const readSchema = Joi.object({
+  path: Joi.string().required(),
+});
+
+export const writeSchema = Joi.object({
+  path: Joi.string().required(),
+
+  content: Joi.string().allow("").required(),
+});
+
+export const mkdirSchema = Joi.object({
+  path: Joi.string().required(),
+});
+
+export const renameSchema = Joi.object({
+  oldPath: Joi.string().required(),
+
+  newPath: Joi.string().required(),
+});
+
+export const deleteSchema = Joi.object({
+  path: Joi.string().required(),
+});
+
+export const chmodSchema = Joi.object({
+  path: Joi.string().required(),
+
+  mode: Joi.string().required(),
+});
+
+export const uploadSchema = Joi.object({
+  remotePath: Joi.string().required(),
+});
+
+export const downloadSchema = Joi.object({
+  remotePath: Joi.string().required(),
+});
+
+export const searchSchema = Joi.object({
+    directory: Joi.string().default("/"),
+
+    keyword: Joi.string().required(),
+});
+
+export const copySchema = Joi.object({
+  source: Joi.string().required(),
+  destination: Joi.string().required(),
+});
+
+export const moveSchema = Joi.object({
+  source: Joi.string().required(),
+  destination: Joi.string().required(),
+});
+
+export const zipSchema = Joi.object({
+  source: Joi.string().required(),
+  archive: Joi.string().required(),
+});
+
+export const unzipSchema = Joi.object({
+  archive: Joi.string().required(),
+  destination: Joi.string().required(),
+});

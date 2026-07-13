@@ -1,5 +1,5 @@
-import User from "../../models/User.js";
-import Session from "../../models/Session.js";
+import User from "../../../models/User.js";
+import Session from "../../../models/Session.js";
 
 class AuthRepository {
 
@@ -38,7 +38,21 @@ class AuthRepository {
             refreshToken,
         });
     }
+async findSession(refreshToken) {
+    return Session.findOne({ refreshToken });
+}
 
+async deleteSessionByUser(userId) {
+    return Session.deleteMany({ user: userId });
+}
+
+async updateSession(id, data) {
+    return Session.findByIdAndUpdate(
+        id,
+        data,
+        { new: true }
+    );
+}
 }
 
 export default new AuthRepository();
